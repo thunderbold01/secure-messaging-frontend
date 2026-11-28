@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
-import { WS_BASE } from './config';
+import { API_BASE, WS_BASE } from './config';
 
 const AVATAR_GRADIENTS = [
   'linear-gradient(135deg, #a855f7, #ec4899)',
@@ -8,17 +8,39 @@ const AVATAR_GRADIENTS = [
   'linear-gradient(135deg, #22c55e, #3b82f6)',
 ];
 
+function waitForIceGathering(pc, timeout = 5000) {
+  if (pc.iceGatheringState === 'complete') return Promise.resolve();
+  return new Promise((resolve) => {
+    let settled = false;
+    const finish = () => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      pc.removeEventListener('icegatheringstatechange', check);
+      resolve();
+    };
+    const check = () => { if (pc.iceGatheringState === 'complete') finish(); };
+    const timer = setTimeout(finish, timeout);
+    pc.addEventListener('icegatheringstatechange', check);
+  });
+}
+
 function WebRTCCall({ targetUser, targetUserId, callType, caller, onEndCall }) {
   const [micOn, setMicOn] = useState(true);
-  const [videoOn, setVideoOn] = useState(false);
+  const [videoOn, setVideoOn] = useState(callType === 'video');
   const [headsetOn, setHeadsetOn] = useState(true);
   const [minimized, setMinimized] = useState(false);
   const [callSeconds, setCallSeconds] = useState(0);
   const [showCallBanner, setShowCallBanner] = useState(true);
   const [status, setStatus] = useState('calling');
   const [errorMsg, setErrorMsg] = useState('');
+  const [audioBlocked, setAudioBlocked] = useState(false);
   const localVideoRef = useRef(null);
   const remoteVideoRef = useRef(null);
+  const remoteAudioRef = useRef(null);
+  const pendingCandidatesRef = useRef([]);
+  const ringTimeoutRef = useRef(null);
+  const restartTimeoutRef = useRef(null);
   const peerConnectionRef = useRef(null);
   const wsRef = useRef(null);
   const streamRef = useRef(null);
@@ -41,6 +63,9 @@ function WebRTCCall({ targetUser, targetUserId, callType, caller, onEndCall }) {
 
   const cleanup = useCallback(() => {
     if (timerRef.current) { clearInterval(timerRef.current); timerRef.current = null; }
+    if (ringTimeoutRef.current) { clearTimeout(ringTimeoutRef.current); ringTimeoutRef.current = null; }
+    if (restartTimeoutRef.current) { clearTimeout(restartTimeoutRef.current); restartTimeoutRef.current = null; }
+    pendingCandidatesRef.current = [];
     if (peerConnectionRef.current) {
       try { peerConnectionRef.current.close(); } catch(e) {}
       peerConnectionRef.current = null;
@@ -79,15 +104,18 @@ function WebRTCCall({ targetUser, targetUserId, callType, caller, onEndCall }) {
       }
 
       try {
+        if (!window.isSecureContext || !navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+          throw new Error('Acesso ao microfone requer HTTPS. Abra a aplicacao em https://');
+        }
         var constraints = {
-          audio: true,
+          audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
           video: callType === 'video' ? { width: { ideal: 640 }, height: { ideal: 480 }, frameRate: { ideal: 24 } } : false,
         };
         var stream;
         try {
           stream = await navigator.mediaDevices.getUserMedia(constraints);
         } catch (e) {
-          stream = await navigator.mediaDevices.getUserMedia({ audio: true, video: callType === 'video' ? true : false });
+          stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true }, video: callType === 'video' ? true : false });
         }
         if (!mountedRef.current) { stream.getTracks().forEach(t => t.stop()); return; }
         streamRef.current = stream;
@@ -101,10 +129,33 @@ function WebRTCCall({ targetUser, targetUserId, callType, caller, onEndCall }) {
         wsRef.current = ws;
 
         const createPC = async (s, remoteUid) => {
+          var turnIceServers = [];
+          try {
+            const controller = new AbortController();
+            const timeoutId = setTimeout(() => controller.abort(), 3000);
+            const token = localStorage.getItem('token');
+            const response = await fetch(API_BASE + '/turn/credentials/', {
+              headers: { 'Accept': 'application/json', 'Authorization': 'Token ' + token },
+              signal: controller.signal,
+              cache: 'no-store',
+            });
+            clearTimeout(timeoutId);
+            if (response.ok) {
+              const data = await response.json();
+              if (Array.isArray(data.iceServers)) turnIceServers = data.iceServers;
+            }
+          } catch (e) {}
+
           var pc = new PC({
+            iceCandidatePoolSize: 8,
+            iceTransportPolicy: 'all',
+            bundlePolicy: 'max-bundle',
+            rtcpMuxPolicy: 'require',
             iceServers: [
               { urls: 'stun:stun.l.google.com:19302' },
               { urls: 'stun:stun1.l.google.com:19302' },
+              { urls: 'stun:stun.cloudflare.com:3478' },
+              ...turnIceServers,
             ],
           });
           peerConnectionRef.current = pc;
@@ -115,23 +166,56 @@ function WebRTCCall({ targetUser, targetUserId, callType, caller, onEndCall }) {
             }
           };
           pc.ontrack = (ev) => {
-            if (remoteVideoRef.current && ev.streams && ev.streams[0]) {
-              remoteVideoRef.current.srcObject = ev.streams[0];
+            const remoteStream = ev.streams && ev.streams[0] ? ev.streams[0] : new MediaStream([ev.track]);
+            if (remoteAudioRef.current) {
+              remoteAudioRef.current.srcObject = remoteStream;
+              remoteAudioRef.current.muted = false;
+              remoteAudioRef.current.volume = 1;
+              remoteAudioRef.current.play().catch(() => {
+                if (mountedRef.current) setAudioBlocked(true);
+              });
             }
+            if (remoteVideoRef.current) remoteVideoRef.current.srcObject = remoteStream;
           };
           pc.onconnectionstatechange = () => {
-            if (pc.connectionState === 'connected') setStatusSafe('connected');
-            if ((pc.connectionState === 'disconnected' || pc.connectionState === 'failed') && !endedRef.current) {
-              setErrorMsg('Conexao perdida');
-              setTimeout(() => { if (!endedRef.current) endCall(); }, 2000);
+            console.debug('[WebRTC] connection:', pc.connectionState, 'ICE:', pc.iceConnectionState);
+            if (pc.connectionState === 'connected') {
+              if (ringTimeoutRef.current) { clearTimeout(ringTimeoutRef.current); ringTimeoutRef.current = null; }
+              if (restartTimeoutRef.current) { clearTimeout(restartTimeoutRef.current); restartTimeoutRef.current = null; }
+              setErrorMsg('');
+              setStatusSafe('connected');
+            }
+            if (pc.connectionState === 'disconnected' && !endedRef.current) {
+              setStatusSafe('reconnecting');
+              setErrorMsg('A restabelecer ligacao...');
+              try { pc.restartIce(); } catch(e) {}
+              if (restartTimeoutRef.current) clearTimeout(restartTimeoutRef.current);
+              restartTimeoutRef.current = setTimeout(() => {
+                if (!endedRef.current && pc.connectionState !== 'connected') endCall();
+              }, 15000);
+            }
+            if (pc.connectionState === 'failed' && !endedRef.current) {
+              setErrorMsg('Nao foi possivel estabelecer a ligacao');
+              setStatusSafe('error');
+              setTimeout(() => { if (!endedRef.current) endCall(); }, 5000);
             }
           };
           return pc;
         };
 
+        const flushPendingCandidates = async (pc) => {
+          const pending = pendingCandidatesRef.current;
+          pendingCandidatesRef.current = [];
+          for (const candidate of pending) {
+            try { await pc.addIceCandidate(new RTCIceCandidate(candidate)); } catch(e) {}
+          }
+        };
+
         ws.onopen = () => {
           if (caller) {
             ws.send(JSON.stringify({ type: 'call_request', target_user_id: targetUserId, call_type: callType }));
+          } else {
+            ws.send(JSON.stringify({ type: 'call_accept', target_user_id: targetUserId }));
           }
         };
 
@@ -139,23 +223,41 @@ function WebRTCCall({ targetUser, targetUserId, callType, caller, onEndCall }) {
           var data = JSON.parse(event.data);
           if (data.type === 'call_sent') {
             setStatusSafe('ringing');
+          } else if (data.type === 'call_accept') {
+            if (caller && !peerConnectionRef.current && mountedRef.current) {
+              var remoteUid = data.sender_id || targetUserId;
+              var pc = await createPC(stream, remoteUid);
+              var offer = await pc.createOffer();
+              await pc.setLocalDescription(offer);
+              setStatusSafe('connecting');
+              await waitForIceGathering(pc);
+              var finalOffer = pc.localDescription || offer;
+              ws.send(JSON.stringify({ type: 'call_offer', target_user_id: remoteUid, offer: { sdp: finalOffer.sdp, type: finalOffer.type }, call_type: callType }));
+            }
           } else if (data.type === 'call_offer') {
             if (!peerConnectionRef.current && mountedRef.current) {
               var pc = await createPC(stream, data.sender_id);
               await pc.setRemoteDescription(new RTCSessionDescription(data.offer));
+              await flushPendingCandidates(pc);
               var answer = await pc.createAnswer();
               await pc.setLocalDescription(answer);
-              ws.send(JSON.stringify({ type: 'call_answer', target_user_id: data.sender_id, answer: { sdp: answer.sdp, type: answer.type } }));
-              setStatusSafe('connected');
+              setStatusSafe('connecting');
+              await waitForIceGathering(pc);
+              var finalAnswer = pc.localDescription || answer;
+              ws.send(JSON.stringify({ type: 'call_answer', target_user_id: data.sender_id, answer: { sdp: finalAnswer.sdp, type: finalAnswer.type } }));
             }
           } else if (data.type === 'call_answer') {
             if (peerConnectionRef.current) {
               await peerConnectionRef.current.setRemoteDescription(new RTCSessionDescription(data.answer));
-              setStatusSafe('connected');
+              await flushPendingCandidates(peerConnectionRef.current);
             }
           } else if (data.type === 'ice_candidate') {
-            if (peerConnectionRef.current && data.candidate) {
-              try { await peerConnectionRef.current.addIceCandidate(new RTCIceCandidate(data.candidate)); } catch(e) {}
+            if (data.candidate) {
+              if (peerConnectionRef.current && peerConnectionRef.current.remoteDescription) {
+                try { await peerConnectionRef.current.addIceCandidate(new RTCIceCandidate(data.candidate)); } catch(e) {}
+              } else {
+                pendingCandidatesRef.current.push(data.candidate);
+              }
             }
           } else if (data.type === 'call_reject') {
             setStatusSafe('rejected');
@@ -174,13 +276,13 @@ function WebRTCCall({ targetUser, targetUserId, callType, caller, onEndCall }) {
         };
 
         if (caller) {
-          setTimeout(async () => {
-            if (!mountedRef.current || endedRef.current || !ws || ws.readyState !== WebSocket.OPEN) return;
-            var pc = await createPC(stream, targetUserId);
-            var offer = await pc.createOffer();
-            await pc.setLocalDescription(offer);
-            ws.send(JSON.stringify({ type: 'call_offer', target_user_id: targetUserId, offer: { sdp: offer.sdp, type: offer.type }, call_type: callType }));
-          }, 2000);
+          ringTimeoutRef.current = setTimeout(() => {
+            if (!endedRef.current && statusRef.current !== 'connected') {
+              setErrorMsg('Chamada nao atendida');
+              setStatusSafe('error');
+              endCall();
+            }
+          }, 45000);
         }
       } catch (err) {
         if (mountedRef.current) {
@@ -205,13 +307,27 @@ function WebRTCCall({ targetUser, targetUserId, callType, caller, onEndCall }) {
   }, [status]);
 
   const toggleMic = () => {
-    if (streamRef.current) streamRef.current.getAudioTracks().forEach(t => t.enabled = !micOn);
-    setMicOn(!micOn);
+    setMicOn(prev => {
+      const next = !prev;
+      if (streamRef.current) streamRef.current.getAudioTracks().forEach(t => t.enabled = next);
+      return next;
+    });
   };
 
   const toggleVideo = () => {
-    if (streamRef.current) streamRef.current.getVideoTracks().forEach(t => t.enabled = !videoOn);
-    setVideoOn(!videoOn);
+    setVideoOn(prev => {
+      const next = !prev;
+      if (streamRef.current) streamRef.current.getVideoTracks().forEach(t => t.enabled = next);
+      return next;
+    });
+  };
+
+  const enableAudio = () => {
+    if (remoteAudioRef.current) {
+      remoteAudioRef.current.muted = false;
+      remoteAudioRef.current.volume = 1;
+      remoteAudioRef.current.play().then(() => setAudioBlocked(false)).catch(() => {});
+    }
   };
 
   const toggleMinimize = () => {
@@ -251,12 +367,14 @@ function WebRTCCall({ targetUser, targetUserId, callType, caller, onEndCall }) {
           <div style={{ textAlign:'center', minWidth:140 }}>
             <div style={{ color:'#fff', fontWeight:700, fontSize:18, marginBottom:4 }}>{targetUser}</div>
             <div style={{ fontSize:12, color:'rgba(255,255,255,0.5)', marginBottom:6 }}>
-              {status === 'calling' ? 'A ligar...' : status === 'ringing' ? 'A tocar...' : status === 'rejected' ? 'Chamada recusada' : status === 'error' ? errorMsg : 'Chamada em andamento'}
+              {status === 'calling' ? 'A ligar...' : status === 'ringing' ? 'A tocar...' : status === 'connecting' ? 'A estabelecer ligacao...' : status === 'reconnecting' ? 'A restabelecer ligacao...' : status === 'rejected' ? 'Chamada recusada' : status === 'error' ? errorMsg : 'Chamada em andamento'}
             </div>
             {status === 'connected' && <div style={{ fontSize:16, color:'#23a55a', fontFamily:'monospace', fontWeight:700, letterSpacing:1 }}>{formatTime(callSeconds)}</div>}
           </div>
         </div>
       )}
+
+      <audio ref={remoteAudioRef} autoPlay playsInline style={{ position: 'fixed', width: 1, height: 1, opacity: 0, pointerEvents: 'none' }} />
 
       {/* Video streams */}
       {callType === 'video' && !minimized && (
@@ -278,7 +396,7 @@ function WebRTCCall({ targetUser, targetUserId, callType, caller, onEndCall }) {
           </div>
           <div style={{ color:'#fff', fontSize:20, fontWeight:700, marginBottom:8 }}>{targetUser}</div>
           <div style={{ fontSize:14, color:'rgba(255,255,255,0.5)', marginBottom:12 }}>
-            {status === 'calling' ? 'A ligar...' : status === 'ringing' ? 'A tocar...' : status === 'rejected' ? 'Chamada recusada' : status === 'error' ? errorMsg : formatTime(callSeconds)}
+            {status === 'calling' ? 'A ligar...' : status === 'ringing' ? 'A tocar...' : status === 'connecting' ? 'A estabelecer ligacao...' : status === 'reconnecting' ? 'A restabelecer ligacao...' : status === 'rejected' ? 'Chamada recusada' : status === 'error' ? errorMsg : formatTime(callSeconds)}
           </div>
         </div>
       )}
@@ -299,6 +417,10 @@ function WebRTCCall({ targetUser, targetUserId, callType, caller, onEndCall }) {
             </div>
             <span style={{ color:'#23a55a', fontSize:13, fontWeight:700 }}>@{targetUser}</span>
           </div>
+
+          {audioBlocked && (
+            <button className="btn-ctrl" onClick={enableAudio} style={{ padding: '0 14px', height: 44, borderRadius: 22, background: '#f59e0b', border: 'none', color: '#fff', fontWeight: 700, cursor: 'pointer' }}>Ativar áudio</button>
+          )}
 
           {callType === 'video' && (
             <button className="btn-ctrl" onClick={toggleVideo} style={{ width:44, height:44, borderRadius:'50%', background: videoOn ? 'rgba(255,255,255,0.15)' : 'rgba(255,255,255,0.08)', border:'none', color: videoOn ? '#fff' : 'rgba(255,255,255,0.6)', display:'flex', alignItems:'center', justifyContent:'center', cursor:'pointer' }} title={videoOn ? 'Desligar camera' : 'Ligar camera'}>

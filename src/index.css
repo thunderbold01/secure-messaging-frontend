@@ -39,3 +39,20 @@ a {
 ::-webkit-scrollbar-thumb:hover { background: #8a8d91; }
 
 @keyframes spin { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
+
+
+html, body, #root {
+  overscroll-behavior-y: none;
+  overscroll-behavior-x: none;
+}
+
+body {
+  touch-action: pan-y;
+  background-color: #f4f4f5;
+  background-image:
+    linear-gradient(135deg, rgba(255,255,255,.18), rgba(255,255,255,.06)),
+    url('/backgrounds/geometric-glass.jpg?v=20261128');
+  background-size: cover;
+  background-position: center;
+  background-attachment: scroll;
+}

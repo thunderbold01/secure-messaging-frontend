@@ -1,5 +1,6 @@
 import axios from 'axios';
 import { API_BASE } from '../config';
+import { sanitizeObject, sanitizeString } from '../utils/sanitize.js';
 
 const api = axios.create({
     baseURL: API_BASE,
@@ -10,28 +11,6 @@ const api = axios.create({
     timeout: 30000,
     withCredentials: false,
 });
-
-function sanitizeString(str) {
-    if (typeof str !== 'string') return str;
-    return str.replace(/[<>'"&]/g, function(c) {
-        return {'<':'&lt;','>':'&gt;',"'":'&#39;','"':'&quot;','&':'&amp;'}[c];
-    });
-}
-
-function sanitizeObject(obj) {
-    if (!obj || typeof obj !== 'object') return obj;
-    const sanitized = {};
-    for (const [key, value] of Object.entries(obj)) {
-        if (typeof value === 'string') {
-            sanitized[key] = sanitizeString(value);
-        } else if (typeof value === 'object' && value !== null) {
-            sanitized[key] = sanitizeObject(value);
-        } else {
-            sanitized[key] = value;
-        }
-    }
-    return sanitized;
-}
 
 function isTokenValid(token) {
     if (!token || typeof token !== 'string') return false;
@@ -126,9 +105,11 @@ export const userService = {
 
 export const chatService = {
     getConversations: () => api.get('/conversas/'),
-    getMessages: (conversationId) => {
+    getMessages: (conversationId, includeMedia = false) => {
         if (!conversationId) return Promise.reject(new Error('ID da conversa invalido'));
-        return api.get(`/conversas/${conversationId}/mensagens/`);
+        return api.get(`/conversas/${conversationId}/mensagens/`, {
+            params: { include_media: includeMedia ? '1' : '0' },
+        });
     },
     sendMessage: (conversationId, content) => {
         if (!conversationId) return Promise.reject(new Error('ID da conversa invalido'));
@@ -140,7 +121,7 @@ export const chatService = {
             tipo: 'TEXTO'
         });
     },
-    sendFile: (conversationId, arquivoBase64, tipo, nomeArquivo, mimeType) => {
+    sendFile: (conversationId, arquivoBase64, tipo, nomeArquivo, mimeType, isRecording = false) => {
         if (!conversationId) return Promise.reject(new Error('ID da conversa invalido'));
         if (!['IMAGEM', 'VIDEO', 'AUDIO', 'ARQUIVO'].includes(tipo)) {
             return Promise.reject(new Error('Tipo de arquivo invalido'));
@@ -159,12 +140,45 @@ export const chatService = {
             arquivo_base64: arquivoBase64,
             tipo: tipo,
             nome_arquivo: sanitizeString(nomeArquivo),
-            mime_type: mimeType || 'application/octet-stream'
+            mime_type: mimeType || 'application/octet-stream',
+            is_recording: isRecording,
         });
     },
-    downloadFile: (mensagemId) => {
-        if (!mensagemId) return Promise.reject(new Error('ID da mensagem invalido'));
-        return api.get(`/mensagens/${mensagemId}/baixar-arquivo/`);
+    getFileData: async (mensagemId) => {
+        if (!mensagemId) throw new Error('ID da mensagem invalido');
+        const response = await api.get(`/mensagens/${mensagemId}/baixar-arquivo/`);
+        return response.data;
+    },
+    downloadFile: async (mensagemId, fallbackName = 'arquivo') => {
+        const data = await chatService.getFileData(mensagemId);
+        if (!data?.arquivo_base64) throw new Error('Ficheiro indisponivel');
+
+        const dataUrl = data.arquivo_base64;
+        const commaIndex = dataUrl.indexOf(',');
+        const header = commaIndex >= 0 ? dataUrl.slice(0, commaIndex) : '';
+        const base64Data = commaIndex >= 0 ? dataUrl.slice(commaIndex + 1) : dataUrl;
+        const mimeType = header.match(/^data:([^;]+)/)?.[1] || 'application/octet-stream';
+        if (window.chataaeeNative?.download) {
+            await window.chataaeeNative.download({
+                arquivo_base64: dataUrl,
+                nome: data.nome || fallbackName || 'arquivo',
+                mime_type: mimeType,
+            });
+            return data;
+        }
+        const binary = atob(base64Data);
+        const bytes = new Uint8Array(binary.length);
+        for (let i = 0; i < binary.length; i += 1) bytes[i] = binary.charCodeAt(i);
+        const blob = new Blob([bytes], { type: mimeType });
+        const objectUrl = URL.createObjectURL(blob);
+        const link = document.createElement('a');
+        link.href = objectUrl;
+        link.download = data.nome || fallbackName || 'arquivo';
+        document.body.appendChild(link);
+        link.click();
+        link.remove();
+        setTimeout(() => URL.revokeObjectURL(objectUrl), 1500);
+        return data;
     },
 };
 
@@ -195,6 +209,44 @@ export const adminService = {
         }
         return api.post(`/admin/forcar-logout/${parseInt(userId)}/`);
     },
+};
+
+export const ecosystemService = {
+    servers: () => api.get('/ecosystem/servers/'),
+    createServer: (data) => api.post('/ecosystem/servers/', data),
+    joinServer: (id) => api.post(`/ecosystem/servers/${id}/join/`, {}),
+    channels: (serverId) => api.get(`/ecosystem/servers/${serverId}/channels/`),
+    createChannel: (serverId, data) => api.post(`/ecosystem/servers/${serverId}/channels/`, data),
+    channelMessages: (channelId) => api.get(`/ecosystem/channels/${channelId}/messages/`),
+    sendChannelMessage: (channelId, content) => api.post(`/ecosystem/channels/${channelId}/messages/`, { content }),
+    groups: () => api.get('/ecosystem/groups/'),
+    createGroup: (data) => api.post('/ecosystem/groups/', data),
+    groupDetail: (groupId) => api.get(`/ecosystem/groups/${groupId}/`),
+    addGroupMember: (groupId, userId) => api.post(`/ecosystem/groups/${groupId}/members/`, { user_id: userId }),
+    removeGroupMember: (groupId, userId) => api.delete(`/ecosystem/groups/${groupId}/members/${userId}/`),
+    groupMessages: (groupId) => api.get(`/ecosystem/groups/${groupId}/messages/`),
+    sendGroupMessage: (groupId, content) => api.post(`/ecosystem/groups/${groupId}/messages/`, { content }),
+    posts: () => api.get('/ecosystem/social/posts/'),
+    createPost: (data) => api.post('/ecosystem/social/posts/', data),
+    react: (postId, emoji) => api.post(`/ecosystem/posts/${postId}/react/`, { emoji }),
+    comment: (postId, content) => api.post(`/ecosystem/posts/${postId}/comments/`, { content }),
+    events: () => api.get('/ecosystem/events/'),
+    createEvent: (data) => api.post('/ecosystem/events/', data),
+    registerEvent: (eventId) => api.post(`/ecosystem/events/${eventId}/register/`, {}),
+    organizations: () => api.get('/ecosystem/organizations/'),
+    createOrganization: (data) => api.post('/ecosystem/organizations/', data),
+    projects: (organizationId) => api.get(`/ecosystem/organizations/${organizationId}/projects/`),
+    createProject: (organizationId, data) => api.post(`/ecosystem/organizations/${organizationId}/projects/`, data),
+    tasks: (projectId) => api.get(`/ecosystem/projects/${projectId}/tasks/`),
+    createTask: (projectId, data) => api.post(`/ecosystem/projects/${projectId}/tasks/`, data),
+    updateTask: (taskId, data) => api.patch(`/ecosystem/tasks/${taskId}/`, data),
+    documents: () => api.get('/ecosystem/documents/'),
+    uploadDocument: (data) => api.post('/ecosystem/documents/', data),
+    downloadDocument: (documentId) => api.get(`/ecosystem/documents/${documentId}/download/`),
+    threads: (serverId) => api.get(`/ecosystem/servers/${serverId}/forum/`),
+    createThread: (serverId, data) => api.post(`/ecosystem/servers/${serverId}/forum/`, data),
+    postsForum: (threadId) => api.get(`/ecosystem/forum/${threadId}/posts/`),
+    createForumPost: (threadId, content) => api.post(`/ecosystem/forum/${threadId}/posts/`, { content }),
 };
 
 export default api;

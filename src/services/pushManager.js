@@ -1,132 +1,122 @@
-/**
- * Push Notification Manager
- * Gerencia notificações push do navegador
- */
-
 class PushNotificationManager {
     constructor() {
         this.swRegistration = null;
-        this.vapidPublicKey = 'BEl62iUYgUivxIkv69yViUyTaJTtxJlEhWtxNqKkN6Lx9zV5s0YsPpDMvGqJh0YBKlSMxNVqRk8uE8sGzPxIiMA';
+        this.vapidPublicKey = null;
         this.isSubscribed = false;
     }
-    
+
     async init() {
         if (!('serviceWorker' in navigator) || !('PushManager' in window)) {
-            console.log('⚠️ Push não suportado');
             return false;
         }
-        
         try {
-            // Registrar Service Worker
             this.swRegistration = await navigator.serviceWorker.register('/sw.js');
-            console.log('✅ SW Registrado');
-            
-            // Verificar subscription existente
             const subscription = await this.swRegistration.pushManager.getSubscription();
-            this.isSubscribed = !!subscription;
-            
-            if (this.isSubscribed) {
-                console.log('📱 Já inscrito em push');
-            }
-            
+            this.isSubscribed = Boolean(subscription);
             return true;
         } catch (error) {
-            console.error('❌ Erro SW:', error);
+            console.error('Erro ao registrar service worker:', error);
             return false;
         }
     }
-    
+
+    async fetchVapidPublicKey() {
+        if (this.vapidPublicKey) return this.vapidPublicKey;
+        const response = await fetch('/api/push/vapid-key/', {
+            headers: { Accept: 'application/json' },
+            cache: 'no-store',
+        });
+        if (!response.ok) throw new Error('Chave VAPID indisponivel');
+        const data = await response.json();
+        this.vapidPublicKey = data.public_key || data.vapid_public_key || data.key;
+        if (!this.vapidPublicKey) throw new Error('Chave VAPID invalida');
+        return this.vapidPublicKey;
+    }
+
     async requestPermission() {
         try {
-            const permission = await Notification.requestPermission();
-            
-            if (permission === 'granted') {
-                const subscription = await this.subscribeUser();
-                return { success: true, subscription };
+            if (!this.swRegistration && !(await this.init())) {
+                return { success: false, reason: 'unsupported' };
             }
-            
-            return { success: false, reason: 'denied' };
+            const permission = await Notification.requestPermission();
+            if (permission !== 'granted') {
+                return { success: false, reason: permission };
+            }
+            const subscription = await this.subscribeUser();
+            return { success: Boolean(subscription), subscription, reason: subscription ? null : 'error' };
         } catch (error) {
+            console.error('Erro nas notificacoes push:', error);
             return { success: false, reason: 'error' };
         }
     }
-    
+
     async subscribeUser() {
         try {
+            if (!this.swRegistration && !(await this.init())) return null;
+            const publicKey = await this.fetchVapidPublicKey();
             const subscription = await this.swRegistration.pushManager.subscribe({
                 userVisibleOnly: true,
-                applicationServerKey: this.urlBase64ToUint8Array(this.vapidPublicKey)
+                applicationServerKey: this.urlBase64ToUint8Array(publicKey),
             });
-            
-            // Salvar no backend
             await this.sendSubscriptionToServer(subscription);
-            
             this.isSubscribed = true;
-            console.log('✅ Inscrito em push notifications');
             return subscription;
         } catch (error) {
-            console.error('❌ Erro subscription:', error);
+            console.error('Erro na subscricao push:', error);
             return null;
         }
     }
-    
+
     async sendSubscriptionToServer(subscription) {
         const token = localStorage.getItem('token');
-        if (!token) return;
-        
+        if (!token) return false;
         try {
-            const { API_BASE } = await import('../config');
-            await fetch(`${API_BASE}/push/save-subscription/`, {
+            const response = await fetch('/api/push/save-subscription/', {
                 method: 'POST',
                 headers: {
                     'Content-Type': 'application/json',
-                    'Authorization': `Token ${token}`
+                    'Authorization': `Token ${token}`,
                 },
-                body: JSON.stringify(subscription)
+                body: JSON.stringify(subscription),
             });
-            
-            console.log('✅ Subscription salva no servidor');
+            return response.ok;
         } catch (error) {
-            console.error('❌ Erro ao salvar:', error);
+            console.error('Erro ao salvar subscricao:', error);
+            return false;
         }
     }
-    
+
     async unsubscribe() {
-        if (!this.swRegistration) return;
-        
+        if (!this.swRegistration && !(await this.init())) return;
         try {
             const subscription = await this.swRegistration.pushManager.getSubscription();
             if (subscription) {
                 await subscription.unsubscribe();
-                
                 const token = localStorage.getItem('token');
                 if (token) {
-                    const { API_BASE } = await import('../config');
-                    await fetch(`${API_BASE}/push/remove-subscription/`, {
+                    await fetch('/api/push/remove-subscription/', {
                         method: 'POST',
                         headers: {
                             'Content-Type': 'application/json',
-                            'Authorization': `Token ${token}`
+                            'Authorization': `Token ${token}`,
                         },
-                        body: JSON.stringify({ endpoint: subscription.endpoint })
+                        body: JSON.stringify({ endpoint: subscription.endpoint }),
                     });
                 }
             }
-            
             this.isSubscribed = false;
-            console.log('🔕 Desinscrito de push');
         } catch (error) {
-            console.error('❌ Erro ao desinscrever:', error);
+            console.error('Erro ao cancelar subscricao:', error);
         }
     }
-    
+
     async checkSubscription() {
-        if (!this.swRegistration) return false;
+        if (!this.swRegistration && !(await this.init())) return false;
         const subscription = await this.swRegistration.pushManager.getSubscription();
-        this.isSubscribed = !!subscription;
+        this.isSubscribed = Boolean(subscription);
         return this.isSubscribed;
     }
-    
+
     urlBase64ToUint8Array(base64String) {
         const padding = '='.repeat((4 - base64String.length % 4) % 4);
         const base64 = (base64String + padding).replace(/-/g, '+').replace(/_/g, '/');

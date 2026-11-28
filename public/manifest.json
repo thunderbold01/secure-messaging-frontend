@@ -1,11 +1,15 @@
 {
-    "name": "CipherChat - Mensageiro Seguro",
-    "short_name": "CipherChat",
-    "description": "Mensageiro seguro com criptografia ponta-a-ponta",
-    "start_url": "/",
+    "id": "/",
+    "name": "ChatAAEE - Mensageiro Seguro",
+    "short_name": "ChatAAEE",
+    "description": "Mensagens, ficheiros e chamadas seguras",
+    "start_url": "/chat",
+    "scope": "/",
     "display": "standalone",
-    "theme_color": "#6366f1",
+    "orientation": "any",
+    "theme_color": "#f4f4f5",
     "background_color": "#ffffff",
+    "categories": ["social", "communication"],
     "icons": [
         {
             "src": "/icon-192x192.png",
