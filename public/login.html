@@ -4,578 +4,135 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <meta http-equiv="X-Content-Type-Options" content="nosniff">
-    <meta http-equiv="Referrer-Policy" content="strict-origin-when-cross-origin">
+    <meta http-equiv="Referrer-Policy" content="strict-origin-when-origin">
     <title>CHATTING</title>
+    <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@300;400;500;600;700;800;900&display=swap" rel="stylesheet">
     <style>
-        * { margin: 0; padding: 0; box-sizing: border-box; }
-
-        :root {
-            --ink:    #000000;
-            --muted:  #666666;
-            --line:   rgba(0,0,0,.25);
-            --ease:   cubic-bezier(.77,0,.18,1);
-        }
-
-        body {
-            font-family: "Segoe UI Variable", "Segoe UI", system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
-            min-height: 100dvh;
-            display: flex;
-            flex-direction: column;
-            background: #ffffff;
-            overflow-x: hidden;
-            position: relative;
-            color: var(--ink);
-        }
-        body:not(.revealed) { overflow: hidden; }
-
-        .bg-studio {
-            position: fixed;
-            inset: 0;
-            z-index: 0;
-            background-color: #ffffff;
-            background-image:
-                linear-gradient(135deg, rgba(255,255,255,.68), rgba(255,255,255,.38)),
-                url('/backgrounds/geometric-glass.jpg?v=20261128');
-            background-size: cover;
-            background-position: center;
-            pointer-events: none;
-        }
-
-        .bg-particles { position: fixed; inset: 0; pointer-events: none; z-index: 1; }
-        .bg-particles span {
-            position: absolute;
-            width: 2px; height: 2px;
-            background: rgba(0,0,0,.08);
-            border-radius: 50%;
-            animation: particleUp linear infinite;
-        }
-        @keyframes particleUp {
-            0%   { transform: translateY(100vh) scale(0); opacity: 0; }
-            20%  { opacity: 1; }
-            80%  { opacity: 1; }
-            100% { transform: translateY(-20vh) scale(1); opacity: 0; }
-        }
-
-        .hero {
-            position: relative;
-            width: 100%;
-            height: 100dvh;
-            flex-shrink: 0;
-            z-index: 20;
-            isolation: isolate;
-            transition: height 0.62s var(--ease);
-            will-change: height;
-            transform: translateZ(0);
-            contain: layout style;
-        }
-        body.revealed .hero { height: clamp(260px, 34vh, 360px); }
-
-        .blob {
-            position: absolute;
-            inset: 0;
-            background: #000000;
-            border-radius: 0;
-            overflow: hidden;
-            transform: translateZ(0);
-            contain: layout paint;
-            transition: border-radius 0.62s var(--ease);
-        }
-        body.revealed .blob {
-            --tr: 25%;
-            width: 92%;
-            right: auto;
-            left: 0;
-            border-radius: 0 0 80% 20% / 0 0 100% 0;
-            background: #08080a;
-            border: 1px double rgba(255, 255, 255, 0.12);
-            box-shadow: 0 18px 45px -18px rgba(0, 0, 0, 0.55);
-        }
-
-        .blob::before {
-            content: "";
-            position: absolute;
-            z-index: 1;
-            top: 35%;
-            left: 50%;
-            transform: translateX(-50%);
-            width: calc(100% - 16px);
-            height: calc(100% - 16px);
-            border-radius: inherit;
-            border: 1px solid rgba(255, 255, 255, 0.10);
-            pointer-events: none;
-        }
-
-        .blob::after {
-            z-index: 2;
-            content: "";
-            position: absolute;
-            width: 100%;
-            height: 100%;
-            border-radius: inherit;
-            background: linear-gradient(
-                45deg,
-                rgba(255, 255, 255, 0.22) 0%,
-                transparent var(--tr, 25%),
-                transparent calc(100% - var(--tr, 25%)),
-                rgba(255, 255, 255, 0.22) 100%
-            );
-            pointer-events: none;
-        }
-
-        .blob .circle-overlay {
-            position: absolute;
-            inset: 4px;
-            border: 1px solid rgba(255, 255, 255, 0.08);
-            border-radius: inherit;
-            pointer-events: none;
-            z-index: 3;
-        }
-
-        .blob .glint {
-            position: absolute;
-            top: -20%;
-            left: -40%;
-            width: 50%;
-            height: 140%;
-            z-index: 4;
-            border-radius: inherit;
-            background: linear-gradient(
-                100deg,
-                transparent 0%,
-                rgba(255, 255, 255, 0.0) 35%,
-                rgba(255, 255, 255, 0.55) 50%,
-                rgba(255, 255, 255, 0.0) 65%,
-                transparent 100%
-            );
-            transform: translateX(-100%) rotate(8deg);
-            opacity: 0;
-            pointer-events: none;
-        }
-        body.revealed .blob .glint {
-            opacity: 1;
-            animation: sheenSweep 6s ease-in-out 1.2s infinite;
-        }
-        @keyframes sheenSweep {
-            0%   { transform: translateX(-120%) rotate(8deg); }
-            55%  { transform: translateX(260%)  rotate(8deg); }
-            100% { transform: translateX(260%)  rotate(8deg); }
-        }
-
-        .blob .ambient {
-            position: absolute;
-            top: 0; left: 0; right: 0;
-            height: 40%;
-            z-index: 3;
-            border-radius: inherit;
-            background: linear-gradient(
-                180deg,
-                rgba(255, 255, 255, 0.08) 0%,
-                transparent 100%
-            );
-            pointer-events: none;
-        }
-
-        .brand {
-            position: absolute;
-            top: 50%; left: 50%;
-            transform: translate(-50%, -50%);
-            color: #fff;
-            font-size: clamp(30px, 6vw, 44px);
-            font-weight: 900;
-            letter-spacing: .35em;
-            text-transform: uppercase;
-            white-space: nowrap;
-            z-index: 10;
-            transition: top 0.62s var(--ease), left 0.62s var(--ease),
-                        transform 0.62s var(--ease);
-            will-change: top, left, transform;
-        }
-        body.revealed .brand {
-            top: 34px;
-            left: clamp(22px, 6vw, 42px);
-            transform: none;
-            font-size: clamp(24px, 4.5vw, 34px);
-        }
-
-        .brand-sub {
-            position: absolute;
-            top: calc(50% + 46px); left: 50%;
-            transform: translateX(-50%);
-            color: rgba(255, 255, 255, 0.7);
-            font-size: 14px;
-            font-weight: 300;
-            letter-spacing: .4px;
-            opacity: 0;
-            white-space: nowrap;
-            z-index: 10;
-            transition: top 0.62s var(--ease), left 0.62s var(--ease),
-                        transform .3s ease, opacity .4s ease;
-        }
-        body.revealed .brand-sub {
-            top: 78px;
-            left: clamp(22px, 6vw, 42px);
-            transform: none;
-            opacity: 1;
-            color: rgba(255, 255, 255, 0.55);
-            transition-delay: .55s;
-        }
-
-        .content {
-            position: relative;
-            z-index: 10;
-            width: min(430px, 92%);
-            margin: 46px auto 60px;
-            opacity: 0;
-            transform: translateY(26px);
-            transition: opacity .45s ease .22s, transform .45s cubic-bezier(.2,.8,.2,1) .22s;
-            will-change: transform, opacity;
-        }
-        body.revealed .content { opacity: 1; transform: none; }
-        body:not(.revealed) .content { pointer-events: none; }
-
-        .login-title {
-            font-size: 30px;
-            font-weight: 800;
-            color: var(--ink);
-            margin-bottom: 24px;
-            letter-spacing: -0.5px;
-        }
-
-        .f-label {
-            display: block;
-            font-size: 12px;
-            font-weight: 600;
-            color: var(--ink);
-            margin: 0 4px 6px;
-            text-transform: uppercase;
-            letter-spacing: 0.5px;
-        }
-        .input-wrap { position: relative; margin-bottom: 16px; }
-
-        .input-wrap input {
-            width: 100%;
-            padding: 14px 50px 14px 16px;
-            border: none;
-            border-bottom: 2px solid var(--line);
-            border-radius: 0;
-            background: transparent;
-            font-size: 15px;
-            color: var(--ink);
-            font-family: "Segoe UI Variable", "Segoe UI", system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
-            outline: none;
-            transition: all .3s ease;
-        }
-        .input-wrap input::placeholder { color: #999; }
-        .input-wrap input:focus {
-            border-bottom-color: var(--ink);
-            background: rgba(0,0,0,.02);
-        }
-        .input-wrap .icon {
-            position: absolute; right: 12px; top: 50%;
-            transform: translateY(-50%);
-            color: #999; pointer-events: none;
-            display: flex; align-items: center;
-            transition: color .3s;
-        }
-        .input-wrap .icon svg { width: 20px; height: 20px; }
-        .input-wrap input:focus ~ .icon { color: var(--ink); }
-
-        .eye {
-            position: absolute; right: 4px; top: 50%;
-            transform: translateY(-50%);
-            width: 36px; height: 36px;
-            border: none; background: transparent;
-            border-radius: 0;
-            color: #999; cursor: pointer;
-            display: flex; align-items: center; justify-content: center;
-            transition: .25s;
-        }
-        .eye:hover { color: var(--ink); }
-        .eye .off { display: none; }
-        .eye.showing .on { display: none; }
-        .eye.showing .off { display: block; }
-
-        .forgot { text-align: right; margin: -4px 4px 20px; }
-        .forgot a {
-            color: var(--muted);
-            text-decoration: none;
-            font-size: 13px;
-            transition: color .3s;
-            border-bottom: 1px solid transparent;
-        }
-        .forgot a:hover { color: var(--ink); border-bottom-color: var(--ink); }
-
-        .terms { color: var(--muted); font-size: 11px; text-align: center; margin-bottom: 24px; line-height: 1.5; }
-        .terms a { color: var(--ink); text-decoration: none; border-bottom: 1px solid var(--ink); }
-
-        .btn {
-            width: 100%;
-            padding: 16px;
-            border: 2px solid var(--ink);
-            border-radius: 0;
-            background: var(--ink);
-            color: #fff;
-            font-size: 14px;
-            font-weight: 700;
-            cursor: pointer;
-            font-family: "Segoe UI Variable", "Segoe UI", system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
-            letter-spacing: 2px;
-            text-transform: uppercase;
-            position: relative;
-            overflow: hidden;
-            transition: all .35s ease;
-        }
-        .btn:hover { background: #fff; color: var(--ink); }
-        .btn:active { transform: scale(.98); }
-        .btn.loading { pointer-events: none; }
-        .btn.loading span { opacity: 0; }
-        .btn.loading::after {
-            content: ''; position: absolute; width: 20px; height: 20px;
-            border: 3px solid rgba(255, 255, 255, 0.25); border-top-color: #fff;
-            border-radius: 50%; animation: spin .7s linear infinite;
-            top: 50%; left: 50%; margin: -10px 0 0 -10px;
-        }
-        @keyframes spin { to { transform: rotate(360deg); } }
-        .btn:disabled { opacity: .55; cursor: not-allowed; }
-
-        .switch-text { text-align: center; margin-top: 24px; }
-        .switch-text span { color: var(--muted); font-size: 14px; }
-        .switch-text a { color: var(--ink); text-decoration: none; font-weight: 600; border-bottom: 1px solid var(--ink); }
-
-        .error-box, .lockout-msg, .access-notice {
-            background: transparent;
-            border: 1px solid var(--ink);
-            border-radius: 0;
-            color: var(--ink);
-            padding: 10px 14px;
-            font-size: 12px;
-            margin-bottom: 16px;
-            display: none;
-        }
-        .access-notice { font-size: 13px; line-height: 1.5; margin-bottom: 18px; }
-        .error-box.show, .lockout-msg.show, .access-notice.show { display: block; }
-
-        .rate-limit-info { color: var(--muted); font-size: 11px; text-align: center; margin-top: 12px; display: none; }
-        .rate-limit-info.show { display: block; }
-
-        .ripple-effect { position: absolute; border-radius: 0; background: rgba(0,0,0,.15); transform: scale(0); animation: ripple .5s linear; pointer-events: none; }
-        @keyframes ripple { to { transform: scale(4); opacity: 0; } }
-
-        .success {
-            position: fixed; inset: 0;
-            background: #000;
-            display: flex; flex-direction: column; align-items: center; justify-content: center;
-            opacity: 0; pointer-events: none; z-index: 1000; transition: opacity .4s ease;
-        }
-        .success.on { opacity: 1; pointer-events: all; }
-        .success-check {
-            width: 90px; height: 90px;
-            border: 3px solid #fff;
-            border-radius: 0;
-            display: flex; align-items: center; justify-content: center;
-            animation: popBounce .5s cubic-bezier(.175, .885, .32, 1.275) forwards; margin-bottom: 16px;
-        }
-        .success-check svg { width: 44px; height: 44px; fill: none; stroke: #fff; stroke-width: 4; stroke-linecap: square; stroke-linejoin: miter; stroke-dasharray: 50; stroke-dashoffset: 50; animation: drawTick .4s ease .3s forwards; }
-        .success-msg { color: #fff; font-size: 20px; font-weight: 600; opacity: 0; animation: fadeSlide .4s ease .5s forwards; letter-spacing: 1px; }
-        @keyframes popBounce { from { transform: scale(0); } to { transform: scale(1); } }
-        @keyframes drawTick { to { stroke-dashoffset: 0; } }
-        @keyframes fadeSlide { from { opacity: 0; transform: translateY(16px); } to { opacity: 1; transform: translateY(0); } }
-
-        @media (max-width: 768px) {
-            .login-title { font-size: 26px; }
-            .content { margin-top: 34px; }
-            .bg-particles, .blob .glint { display: none; }
-            .hero { transition-duration: .48s; }
-        }
-
-        @media (prefers-reduced-motion: reduce) {
-            * { transition: none !important; animation: none !important; }
-        }
+        *{margin:0;padding:0;box-sizing:border-box}
+        :root{--ink:#f4f7fa;--muted:#aab6c2;--line:rgba(255,255,255,.30);--accent:#42d0df;--ease:cubic-bezier(.77,0,.18,1)}
+        body{font-family:'Poppins',sans-serif;min-height:100dvh;display:flex;flex-direction:column;background:#111820;overflow-x:hidden;position:relative;color:var(--ink)}
+        body:not(.revealed){overflow:hidden}
+        .bg-studio{position:fixed;inset:0;z-index:0;overflow:hidden;background:linear-gradient(135deg,rgba(255,255,255,.22),rgba(235,245,252,.12)),url("/3d-background-with-white-cubes.jpg") center center/cover no-repeat}
+        .bg-studio::before{content:"";position:absolute;inset:-2px;z-index:0;pointer-events:none;background:linear-gradient(135deg,rgba(255,255,255,.24),rgba(235,245,252,.16));backdrop-filter:blur(5px) saturate(115%);-webkit-backdrop-filter:blur(5px) saturate(115%)}
+        .bg-studio::after{content:"";position:absolute;inset:0;background:radial-gradient(circle at 78% 18%,rgba(150,205,235,.12),transparent 34%),linear-gradient(180deg,rgba(255,255,255,.04),rgba(235,245,252,.10));pointer-events:none}
+        .bg-particles{position:fixed;inset:0;pointer-events:none;z-index:1}
+        .bg-particles span{position:absolute;width:2px;height:2px;background:rgba(160,225,245,.42);box-shadow:0 0 8px rgba(65,205,230,.35);border-radius:50%;animation:particleUp linear infinite}
+        @keyframes particleUp{0%{transform:translateY(100vh) scale(0);opacity:0}20%,80%{opacity:1}100%{transform:translateY(-20vh) scale(1);opacity:0}}
+        .hero{position:relative;flex:0 0 auto;width:100%;height:100dvh;z-index:20;isolation:isolate;transition:height 1.15s var(--ease)}
+        body.revealed .hero{height:clamp(260px,34vh,360px)}
+        .blob{position:absolute;inset:0;left:0;right:auto;width:100%;background:rgba(35,115,185,.12);border-radius:0;overflow:hidden;isolation:isolate;transform:translateZ(0);will-change:width,border-radius;transition:width 1.15s var(--ease),background 1.15s ease,border-radius 1.15s var(--ease),box-shadow 1.15s ease}
+        body.revealed .blob{width:92%;background:rgba(72,151,211,.20);border-radius:0 0 80% 20%/0 0 100% 0;border:1px double rgba(255,255,255,.12);backdrop-filter:blur(4px) saturate(165%) brightness(1.08);-webkit-backdrop-filter:blur(4px) saturate(165%) brightness(1.08);box-shadow:inset 2px -2px 1px -1px rgba(255,255,255,.82),inset -2px 2px 1px -1px rgba(255,255,255,.72),inset 8px -8px 2px -8px rgba(255,255,255,.48),inset -8px 8px 2px -8px rgba(255,255,255,.42),inset 0 0 2px rgba(255,255,255,.38),0 18px 42px -18px rgba(20,70,115,.28)}
+        .blob::before{content:"";position:absolute;z-index:1;top:35%;left:50%;transform:translateX(-50%);width:calc(100% - 16px);height:calc(100% - 16px);border-radius:inherit;border:1px solid rgba(255,255,255,.38);filter:blur(5px);pointer-events:none}
+        .blob::after{content:"";position:absolute;z-index:2;width:100%;height:100%;border-radius:inherit;filter:blur(5px);background:linear-gradient(45deg,rgba(255,255,255,.48) 0%,transparent 25%,transparent 75%,rgba(255,255,255,.38) 100%);pointer-events:none}
+        .circle-overlay{position:absolute;inset:4px;border:1px solid rgba(255,255,255,.30);border-radius:inherit;filter:blur(1px);pointer-events:none;z-index:3}
+        .blob .glint{position:absolute;top:-35%;left:-58%;width:38%;height:170%;z-index:4;background:linear-gradient(105deg,transparent 30%,rgba(255,255,255,.18) 42%,rgba(255,255,255,.72) 50%,rgba(255,255,255,.26) 58%,transparent 72%);transform:skewX(-18deg);opacity:0;filter:blur(1px);pointer-events:none}
+        body.revealed .blob .glint{opacity:1;animation:glintAcrossShape 6s ease-in-out 1s infinite}
+        @keyframes glintAcrossShape{0%{left:-58%;opacity:0}8%{opacity:.9}48%{left:120%;opacity:.85}58%,100%{left:120%;opacity:0}}
+        .ambient{position:absolute;top:0;left:0;right:0;height:40%;z-index:3;border-radius:inherit;background:linear-gradient(180deg,rgba(255,255,255,.30),transparent);pointer-events:none}
+        .brand-logo{position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);width:clamp(180px,30vw,320px);max-height:180px;object-fit:contain;z-index:10;transition:top 1.15s var(--ease),left 1.15s var(--ease),transform 1.15s var(--ease),width 1.15s ease}
+        body.revealed .brand-logo{top:34px;left:clamp(22px,6vw,42px);transform:none;width:clamp(180px,30vw,320px);max-height:180px}
+        .content{position:relative;z-index:10;display:block;flex:1 0 auto;width:100%;max-width:none;min-height:calc(100dvh - clamp(260px,34vh,360px));margin:0;padding:38px max(6vw,24px) 42px;color:#243447;background:transparent;opacity:0;transform:translateY(26px);transition:opacity .8s ease .45s,transform .8s cubic-bezier(.2,.8,.2,1) .45s}
+        body.revealed .content{opacity:1;transform:none}
+        body:not(.revealed) .content{pointer-events:none}
+        .content>*{width:min(470px,100%);margin-left:auto;margin-right:auto}
+        .content #loginForm{width:min(470px,100%);margin-left:auto;margin-right:auto}
+        .login-title{font-size:30px;font-weight:800;color:#172b43;margin-bottom:26px;letter-spacing:-.5px}
+        .f-label{display:block;font-size:12px;font-weight:600;color:rgba(25,43,62,.92);margin:0 4px 6px;text-transform:uppercase;letter-spacing:.5px}
+        .input-wrap{position:relative;margin-bottom:25px}
+        .input-wrap input{display:block;width:100%;padding:13px 48px 13px 4px;border:none;border-bottom:1px solid rgba(35,58,82,.42);border-radius:0;background:transparent;font-size:15px;color:#20364d;font-family:'Poppins',sans-serif;outline:none;box-shadow:none;transition:border-color .35s ease,background .35s ease,padding-left .35s ease}
+        .input-wrap input::placeholder{color:rgba(48,67,87,.66);font-weight:300}
+        .input-wrap input:focus{border-bottom:2px solid #42d0df;background:transparent;box-shadow:0 4px 12px -10px rgba(66,208,223,.8);padding-left:4px}
+        .input-wrap .icon{position:absolute;right:8px;top:50%;transform:translateY(-50%);color:rgba(39,61,83,.78);pointer-events:none;display:flex;align-items:center;transition:color .3s ease}
+        .input-wrap .icon svg{width:19px;height:19px}
+        .input-wrap input:focus~.icon{color:#42d0df}
+        .eye{position:absolute;right:0;top:50%;transform:translateY(-50%);width:36px;height:36px;border:none;background:transparent;border-radius:0;color:rgba(39,61,83,.78);cursor:pointer;display:flex;align-items:center;justify-content:center;transition:color .25s ease}
+        .eye:hover,.eye:focus-visible{color:#42d0df}
+        .eye .off{display:none}.eye.showing .on{display:none}.eye.showing .off{display:block}
+        .forgot{text-align:right;margin:-5px 4px 22px}
+        .forgot a{color:rgba(43,62,82,.78);text-decoration:none;font-size:13px;transition:color .3s;border-bottom:1px solid transparent}
+        .forgot a:hover{color:#55d4e3;border-bottom-color:#55d4e3}
+        .terms{color:rgba(43,62,82,.78);font-size:11px;text-align:center;margin-bottom:24px;line-height:1.5}
+        .terms a{color:#55d4e3;text-decoration:none;border-bottom:1px solid rgba(85,212,227,.75)}
+        .btn{width:100%;padding:16px;border:1px solid rgba(87,220,235,.75);border-radius:13px;background:linear-gradient(135deg,#168bd8,#0876c8);color:#fff;font-size:14px;font-weight:700;cursor:pointer;font-family:'Poppins',sans-serif;letter-spacing:2px;text-transform:uppercase;position:relative;overflow:hidden;box-shadow:0 9px 22px rgba(0,112,190,.25);transition:all .35s ease}
+        .btn:hover{border-color:#65e2ed;background:linear-gradient(135deg,#20a6e8,#087dce);box-shadow:0 10px 26px rgba(0,145,210,.32)}
+        .btn:active{transform:scale(.98)}.btn.loading{pointer-events:none}.btn.loading span{opacity:0}
+        .btn.loading::after{content:'';position:absolute;width:20px;height:20px;border:3px solid rgba(255,255,255,.25);border-top-color:#fff;border-radius:50%;animation:spin .7s linear infinite;top:50%;left:50%;margin:-10px 0 0 -10px}
+        @keyframes spin{to{transform:rotate(360deg)}}.btn:disabled{opacity:.55;cursor:not-allowed}
+        .switch-text{text-align:center;margin-top:24px}.switch-text span{color:rgba(43,62,82,.78);font-size:14px}.switch-text a{color:#55d4e3;text-decoration:none;font-weight:600;border-bottom:1px solid #55d4e3}
+        .error-box,.lockout-msg,.access-notice{background:rgba(120,28,36,.22);border:1px solid rgba(255,130,130,.55);border-radius:12px;color:#ffe8e8;padding:10px 14px;font-size:12px;margin-bottom:16px;display:none}
+        .access-notice{font-size:13px;line-height:1.5;margin-bottom:18px}.error-box.show,.lockout-msg.show,.access-notice.show{display:block}
+        .rate-limit-info{color:rgba(43,62,82,.78);font-size:11px;text-align:center;margin-top:12px;display:none}.rate-limit-info.show{display:block}
+        .ripple-effect{position:absolute;border-radius:50%;background:rgba(255,255,255,.20);transform:scale(0);animation:ripple .5s linear;pointer-events:none}@keyframes ripple{to{transform:scale(4);opacity:0}}
+        .success{position:fixed;inset:0;background:rgba(12,17,23,.97);display:flex;flex-direction:column;align-items:center;justify-content:center;opacity:0;pointer-events:none;z-index:1000;transition:opacity .4s ease}.success.on{opacity:1;pointer-events:all}
+        .success-check{width:90px;height:90px;border:3px solid #42d0df;border-radius:24px;display:flex;align-items:center;justify-content:center;animation:popBounce .5s cubic-bezier(.175,.885,.32,1.275) forwards;margin-bottom:16px}.success-check svg{width:44px;height:44px;fill:none;stroke:#42d0df;stroke-width:4;stroke-linecap:square;stroke-linejoin:miter;stroke-dasharray:50;stroke-dashoffset:50;animation:drawTick .4s ease .3s forwards}
+        .success-msg{color:#fff;font-size:20px;font-weight:600;opacity:0;animation:fadeSlide .4s ease .5s forwards;letter-spacing:1px}
+        @keyframes popBounce{from{transform:scale(0)}to{transform:scale(1)}}@keyframes drawTick{to{stroke-dashoffset:0}}@keyframes fadeSlide{from{opacity:0;transform:translateY(16px)}to{opacity:1;transform:none}}
+        @keyframes shake{0%,100%{transform:translateX(0)}20%{transform:translateX(-8px)}40%{transform:translateX(8px)}60%{transform:translateX(-8px)}80%{transform:translateX(8px)}}
+        @media(max-width:768px){.login-title{font-size:26px}.content{padding:30px 22px 36px}body.revealed .blob{width:96%}}
+        @media(max-width:380px){.content{padding:26px 17px 32px}}
+        @media(prefers-reduced-motion:reduce){*,*::before,*::after{transition:none!important;animation:none!important}}
     </style>
 </head>
 <body data-auth-page="login">
-
     <div class="bg-studio" aria-hidden="true"></div>
     <div class="bg-particles" id="particles"></div>
-
-    <header class="hero" id="hero">
-        <div class="blob">
-            <div class="circle-overlay"></div>
-            <div class="ambient"></div>
-            <div class="glint"></div>
-            <h1 class="brand">CHATTING</h1>
-            <p class="brand-sub">Bem-vindo de volta! Entre para continuar.</p>
-        </div>
-    </header>
-
+    <header class="hero" id="hero"><div class="blob"><div class="circle-overlay"></div><div class="ambient"></div><div class="glint"></div><img src="/1024x1024.webp" alt="Logotipo" class="brand-logo"></div></header>
     <main class="content">
         <h2 class="login-title">Login</h2>
-
         <div class="error-box" id="errorBox"></div>
         <div class="access-notice" id="accessNotice" role="alert"></div>
         <div class="lockout-msg" id="lockoutMsg"></div>
-
         <form id="loginForm" autocomplete="off" novalidate>
             <label class="f-label" for="username">Usuário</label>
-            <div class="input-wrap">
-                <input type="text" id="username" placeholder="Digite seu usuário" required autocomplete="username" maxlength="30">
-                <span class="icon">
-                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="square" stroke-linejoin="miter"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
-                </span>
-            </div>
-
+            <div class="input-wrap"><input type="text" id="username" placeholder="Digite seu usuário" required autocomplete="username" maxlength="30"><span class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="square" stroke-linejoin="miter"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg></span></div>
             <label class="f-label" for="password">Senha</label>
-            <div class="input-wrap">
-                <input type="password" id="password" placeholder="••••••••" required autocomplete="current-password" maxlength="128">
-                <button type="button" class="eye" id="togglePass" aria-label="Mostrar senha">
-                    <svg class="on" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="square" stroke-linejoin="miter"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
-                    <svg class="off" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="square" stroke-linejoin="miter"><path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24"/><line x1="1" y1="1" x2="23" y2="23"/></svg>
-                </button>
-            </div>
-
+            <div class="input-wrap"><input type="password" id="password" placeholder="••••••••" required autocomplete="current-password" maxlength="128"><button type="button" class="eye" id="togglePass" aria-label="Mostrar senha"><svg class="on" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="square" stroke-linejoin="miter"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="7" r="3"/></svg><svg class="off" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="square" stroke-linejoin="miter"><path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24"/><line x1="1" y1="1" x2="23" y2="23"/></svg></button></div>
             <div class="forgot"><a href="#">Esqueceu a senha?</a></div>
             <div class="terms">Ao continuar você concorda com nossos <a href="#">Termos</a> e <a href="#">Privacidade</a></div>
             <button type="submit" class="btn" id="btn"><span>Entrar</span></button>
         </form>
-
         <div class="rate-limit-info" id="rateLimitInfo"></div>
-
-        <div class="switch-text">
-            <span>Não tem conta? </span><a href="/signup.html">Criar Conta</a>
-        </div>
+        <div class="switch-text"><span>Não tem conta? </span><a href="/signup.html">Criar Conta</a></div>
     </main>
-
-    <div class="success" id="successOverlay">
-        <div class="success-check">
-            <svg viewBox="0 0 52 52"><path d="M14.1 27.2l7.1 7.2 16.7-16.8"/></svg>
-        </div>
-        <div class="success-msg">Login efetuado!</div>
-    </div>
-
+    <div class="success" id="successOverlay"><div class="success-check"><svg viewBox="0 0 52 52"><path d="M14.1 27.2l7.1 7.2 16.7-16.8"/></svg></div><div class="success-msg">Login efetuado!</div></div>
     <script src="/auth-config.js"></script>
     <script>
         'use strict';
-
-        const API = window.location.origin + '/api';
-
-        let loginAttempts = 0;
-        let lockoutUntil = 0;
-        const MAX_ATTEMPTS = 5;
-        const LOCKOUT_DURATION = 300000;
-
-        (function introReveal() {
-            const reveal = () => document.body.classList.add('revealed');
-            if (matchMedia('(prefers-reduced-motion: reduce)').matches) { reveal(); return; }
-            window.addEventListener('load', () => requestAnimationFrame(() => setTimeout(reveal, 350)));
-            setTimeout(reveal, 1400);
-        })();
-
-        (function(){
-            const c = document.getElementById('particles');
-            for (let i = 0; i < 8; i++) {
-                const s = document.createElement('span');
-                s.style.left = Math.random()*100+'%';
-                s.style.animationDuration = (8+Math.random()*12)+'s';
-                s.style.animationDelay = Math.random()*10+'s';
-                c.appendChild(s);
-            }
-        })();
-
-        const passInput = document.getElementById('password');
-        document.getElementById('togglePass').addEventListener('click', function(){
-            const show = passInput.type === 'password';
-            passInput.type = show ? 'text' : 'password';
-            this.classList.toggle('showing', show);
-            this.setAttribute('aria-label', show ? 'Ocultar senha' : 'Mostrar senha');
-        });
-
-        function showErr(m){ const el=document.getElementById('errorBox'); el.textContent=m; el.classList.add('show'); }
-        function hideErr(){ document.getElementById('errorBox').classList.remove('show'); }
-        function showLockout(m){ const el=document.getElementById('lockoutMsg'); el.textContent=m; el.classList.add('show'); }
-        function hideLockout(){ document.getElementById('lockoutMsg').classList.remove('show'); }
-
-        function checkLockout() {
-            if (Date.now() < lockoutUntil) {
-                const remaining = Math.ceil((lockoutUntil - Date.now()) / 1000);
-                showLockout('Muitas tentativas. Aguarde ' + remaining + ' segundos.');
-                return true;
-            }
-            return false;
-        }
-
-        document.getElementById('btn').addEventListener('click', function(e){
-            const r = document.createElement('span');
-            r.className = 'ripple-effect';
-            const b = this.getBoundingClientRect();
-            r.style.left = (e.clientX - b.left) + 'px';
-            r.style.top  = (e.clientY - b.top) + 'px';
-            this.appendChild(r);
-            setTimeout(() => r.remove(), 500);
-        });
-
-        document.getElementById('loginForm').addEventListener('submit', async function(e){
+        const API=window.location.origin+'/api';
+        let loginAttempts=0,lockoutUntil=0;
+        const MAX_ATTEMPTS=5,LOCKOUT_DURATION=300000;
+        (function introReveal(){const reveal=()=>document.body.classList.add('revealed');if(matchMedia('(prefers-reduced-motion: reduce)').matches){reveal();return}window.addEventListener('load',()=>setTimeout(reveal,800));setTimeout(reveal,2500)})();
+        (function(){const c=document.getElementById('particles');for(let i=0;i<15;i++){const s=document.createElement('span');s.style.left=Math.random()*100+'%';s.style.animationDuration=(8+Math.random()*12)+'s';s.style.animationDelay=Math.random()*10+'s';c.appendChild(s)}})();
+        const passInput=document.getElementById('password');
+        document.getElementById('togglePass').addEventListener('click',function(){const show=passInput.type==='password';passInput.type=show?'text':'password';this.classList.toggle('showing',show);this.setAttribute('aria-label',show?'Ocultar senha':'Mostrar senha')});
+        function showErr(m){const el=document.getElementById('errorBox');el.textContent=m;el.classList.add('show')}
+        function hideErr(){document.getElementById('errorBox').classList.remove('show')}
+        function showLockout(m){const el=document.getElementById('lockoutMsg');el.textContent=m;el.classList.add('show')}
+        function hideLockout(){document.getElementById('lockoutMsg').classList.remove('show')}
+        function checkLockout(){if(Date.now()<lockoutUntil){const remaining=Math.ceil((lockoutUntil-Date.now())/1000);showLockout('Muitas tentativas. Aguarde '+remaining+' segundos.');return true}return false}
+        document.getElementById('btn').addEventListener('click',function(e){const r=document.createElement('span');r.className='ripple-effect';const b=this.getBoundingClientRect();r.style.left=(e.clientX-b.left)+'px';r.style.top=(e.clientY-b.top)+'px';this.appendChild(r);setTimeout(()=>r.remove(),500)});
+        document.getElementById('loginForm').addEventListener('submit',async function(e){
             e.preventDefault();
-            if (window.AuthAccess && !(await window.AuthAccess.refresh(true))) return;
-            hideErr(); hideLockout();
-            if (checkLockout()) return;
-
-            const btn = document.getElementById('btn');
-            const u = document.getElementById('username').value.trim();
-            const p = passInput.value;
-
-            if(!u || !p){
-                document.querySelectorAll('.input-wrap input').forEach(i=>{
-                    if(!i.value){ i.style.animation='none'; i.offsetHeight; i.style.animation='shake 0.4s ease'; }
-                });
-                return;
-            }
-            if(u.length < 3 || u.length > 30){ showErr('Username deve ter entre 3 e 30 caracteres'); return; }
-            if(p.length < 8){ showErr('Password deve ter pelo menos 8 caracteres'); return; }
-            if(p.length > 128){ showErr('Password muito longa'); return; }
-
-            btn.classList.add('loading');
+            if(window.AuthAccess&&!(await window.AuthAccess.refresh(true)))return;
+            hideErr();hideLockout();if(checkLockout())return;
+            const btn=document.getElementById('btn'),u=document.getElementById('username').value.trim(),p=passInput.value;
+            if(!u||!p){document.querySelectorAll('.input-wrap input').forEach(i=>{if(!i.value){i.style.animation='none';i.offsetHeight;i.style.animation='shake 0.4s ease'}});return}
+            if(u.length<3||u.length>30){showErr('Username deve ter entre 3 e 30 caracteres');return}
+            if(p.length<8){showErr('Password deve ter pelo menos 8 caracteres');return}
+            if(p.length>128){showErr('Password muito longo');return}
+            btn.classList.add('loading');btn.disabled=true;let timeoutId;
             try{
-                const controller = new AbortController();
-                const timeoutId = setTimeout(() => controller.abort(), 15000);
-
-                const r = await fetch(API+'/login/', {
-                    method:'POST',
-                    headers:{'Content-Type':'application/json','Accept':'application/json'},
-                    body:JSON.stringify({username:u, password:p}),
-                    signal: controller.signal
-                });
-                clearTimeout(timeoutId);
-
-                const d = await r.json();
-                if(!r.ok) {
-                    loginAttempts++;
-                    if(loginAttempts >= MAX_ATTEMPTS) {
-                        lockoutUntil = Date.now() + LOCKOUT_DURATION;
-                        loginAttempts = 0;
-                        showLockout('Conta bloqueada temporariamente. Aguarde 5 minutos.');
-                    }
-                    throw new Error(d.erro || d.detail || 'Credenciais inválidas');
-                }
-
-                loginAttempts = 0;
-                localStorage.setItem('token', d.token);
-                localStorage.setItem('user', JSON.stringify(d.usuario));
-
-                btn.classList.remove('loading');
-                document.getElementById('successOverlay').classList.add('on');
-                setTimeout(() => { window.location.href = '/chat'; }, 1400);
+                const controller=new AbortController();timeoutId=setTimeout(()=>controller.abort(),15000);
+                const r=await fetch(API+'/login/',{method:'POST',headers:{'Content-Type':'application/json','Accept':'application/json'},body:JSON.stringify({username:u,password:p}),signal:controller.signal});
+                clearTimeout(timeoutId);const d=await r.json();
+                if(!r.ok){loginAttempts++;if(loginAttempts>=MAX_ATTEMPTS){lockoutUntil=Date.now()+LOCKOUT_DURATION;loginAttempts=0;showLockout('Conta bloqueada temporariamente. Aguarde 5 minutos.')}throw new Error(d.erro||d.detail||'Credenciais inválidas')}
+                loginAttempts=0;localStorage.setItem('token',d.token);localStorage.setItem('user',JSON.stringify(d.usuario));btn.classList.remove('loading');document.getElementById('successOverlay').classList.add('on');setTimeout(()=>{window.location.href='/chat'},1400)
             }catch(err){
-                btn.classList.remove('loading');
-                if(err.name === 'AbortError') showErr('Timeout - Servidor sem resposta');
-                else showErr(err.message || 'Backend offline.');
+                if(timeoutId)clearTimeout(timeoutId);btn.classList.remove('loading');btn.disabled=false;
+                showErr(err.name==='AbortError'?'Timeout - Servidor sem resposta':(err.message||'Backend offline.'))
             }
         });
-
-        const sh = document.createElement('style');
-        sh.textContent = '@keyframes shake{0%,100%{transform:translateX(0)}20%{transform:translateX(-8px)}40%{transform:translateX(8px)}60%{transform:translateX(-8px)}80%{transform:translateX(8px)}}';
-        document.head.appendChild(sh);
-
-        setInterval(checkLockout, 5000);
+        setInterval(checkLockout,1000);
     </script>
 </body>
 </html>

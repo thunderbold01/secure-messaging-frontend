@@ -11,6 +11,8 @@ const MediaViewer = lazy(() => import('./MediaViewer'));
 const MediaCallRelay = lazy(() => import('./MediaCallRelay'));
 import EncryptButton from './components/EncryptButton';
 import MorphSidebar from './components/MorphSidebar';
+import CommunitySection from './components/CommunitySection';
+import GroupSettings from './components/GroupSettings';
 
 function escapeHtml(str) {
   if (typeof str !== 'string') return str;
@@ -265,6 +267,11 @@ function App() {
   const [activeGroup, setActiveGroup] = useState(null);
   const [groups, setGroups] = useState([]);
   const [groupMessages, setGroupMessages] = useState([]);
+  const [servers, setServers] = useState([]);
+  const [activeServer, setActiveServer] = useState(null);
+  const [channels, setChannels] = useState([]);
+  const [activeChannel, setActiveChannel] = useState(null);
+  const [channelMessages, setChannelMessages] = useState([]);
   const [showAiChat, setShowAiChat] = useState(false);
   const [loading, setLoading] = useState(false);
   const [friends, setFriends] = useState([]);
@@ -320,8 +327,13 @@ function App() {
   useEffect(() => {
     if (!auth) return undefined;
     let active = true;
-    ecosystemService.groups()
-      .then(response => { if (active) setGroups(response.data.groups || []); })
+    Promise.all([ecosystemService.groups(), ecosystemService.servers()])
+      .then(([groupResponse, serverResponse]) => {
+        if (active) {
+          setGroups(groupResponse.data.groups || []);
+          setServers(serverResponse.data.servers || []);
+        }
+      })
       .catch(() => {});
     return () => { active = false; };
   }, [auth]);
@@ -361,6 +373,24 @@ function App() {
     const interval = setInterval(poll, 5000);
     return () => { active = false; clearInterval(interval); };
   }, [activeGroup?.id]);
+
+  useEffect(() => {
+    if(!activeChannel?.id) return undefined;
+    let active = true;
+    let inFlight = false;
+    const poll = async () => {
+      if(!active || inFlight || document.hidden) return;
+      inFlight = true;
+      try {
+        const response = await ecosystemService.channelMessages(activeChannel.id);
+        if(active) setChannelMessages((response.data.messages || []).map(normalizeEcosystemMessage));
+      } catch (error) {}
+      finally { inFlight = false; }
+    };
+    poll();
+    const interval = setInterval(poll, 5000);
+    return () => { active = false; clearInterval(interval); };
+  }, [activeChannel?.id]);
 
   useEffect(() => {
     if(!auth || isAdmin) return;
@@ -520,6 +550,26 @@ function App() {
     } catch (error) {}
   }, []);
 
+  const loadServers = useCallback(async () => {
+    try {
+      const response = await ecosystemService.servers();
+      setServers(response.data.servers || []);
+    } catch (error) {}
+  }, []);
+
+  const searchEcosystem = useCallback(async (query) => {
+    const term = query.trim();
+    if (!term) {
+      await Promise.all([loadGroups(), loadServers()]);
+      return;
+    }
+    try {
+      const response = await ecosystemService.search(term);
+      setGroups(response.data.groups || []);
+      setServers(response.data.servers || []);
+    } catch (error) {}
+  }, [loadGroups, loadServers]);
+
   const createGroup = async (name, participants = []) => {
     try {
       await ecosystemService.createGroup({ name, participants });
@@ -534,6 +584,7 @@ function App() {
 
   const selectGroup = async (group) => {
     setSelFriend(null);
+    setActiveChannel(null);
     setShowAiChat(false);
     setShowRequests(false);
     setActiveGroup(group);
@@ -578,9 +629,76 @@ function App() {
     }
   };
 
-  const selectFriend = (f) => { if(f?.id === 'ai') openAiChat(); else { setSelFriend(f); setActiveGroup(null); setShowAiChat(false); setShowRequests(false); if(isMobile) setSidebarView('chat'); } };
+  const createServer = async (name) => {
+    try {
+      await ecosystemService.createServer({ name, is_public: true });
+      await loadServers();
+      return true;
+    } catch (error) {
+      setToast({ text: error.response?.data?.error || 'Nao foi possivel criar o servidor', type: 'error' });
+      setTimeout(() => setToast(null), 4000);
+      return false;
+    }
+  };
 
-  const openAiChat = () => { if(!showAiChat) setAiMessages([{ role:'assistant', content:'Ola! Sou o Thunderbold_AI. Como posso ajudar?', id:Date.now() }]); setShowAiChat(true); setSelFriend(null); setActiveGroup(null); setShowRequests(false); if(isMobile) setSidebarView('chat'); };
+  const joinServer = async (server) => {
+    try {
+      await ecosystemService.joinServer(server.id);
+      await loadServers();
+      if (activeServer?.id === server.id) await loadChannels(server.id);
+      return true;
+    } catch (error) {
+      setToast({ text: error.response?.data?.error || 'Nao foi possivel entrar no servidor', type: 'error' });
+      setTimeout(() => setToast(null), 4000);
+      return false;
+    }
+  };
+
+  const loadChannels = useCallback(async (serverId) => {
+    try {
+      const response = await ecosystemService.channels(serverId);
+      setChannels(response.data.channels || []);
+    } catch (error) {}
+  }, []);
+
+  const selectServer = async (server) => {
+    setActiveServer(server);
+    setActiveChannel(null);
+    setChannelMessages([]);
+    await loadChannels(server.id);
+  };
+
+  const createChannel = async (name, kind) => {
+    if (!activeServer?.can_manage) return false;
+    try {
+      await ecosystemService.createChannel(activeServer.id, { name, kind });
+      await loadChannels(activeServer.id);
+      return true;
+    } catch (error) {
+      setToast({ text: error.response?.data?.error || 'Nao foi possivel criar o canal', type: 'error' });
+      setTimeout(() => setToast(null), 4000);
+      return false;
+    }
+  };
+
+  const selectChannel = async (channel) => {
+    setSelFriend(null);
+    setActiveGroup(null);
+    setShowAiChat(false);
+    setShowRequests(false);
+    setActiveChannel(channel);
+    setChannelMessages([]);
+    setNewMsg('');
+    try {
+      const response = await ecosystemService.channelMessages(channel.id);
+      setChannelMessages((response.data.messages || []).map(normalizeEcosystemMessage));
+    } catch (error) {}
+    if (isMobile) setSidebarView('chat');
+  };
+
+  const selectFriend = (f) => { if(f?.id === 'ai') openAiChat(); else { setSelFriend(f); setActiveGroup(null); setActiveChannel(null); setShowAiChat(false); setShowRequests(false); if(isMobile) setSidebarView('chat'); } };
+
+  const openAiChat = () => { if(!showAiChat) setAiMessages([{ role:'assistant', content:'Ola! Sou o Thunderbold_AI. Como posso ajudar?', id:Date.now() }]); setShowAiChat(true); setSelFriend(null); setActiveGroup(null); setActiveChannel(null); setShowRequests(false); if(isMobile) setSidebarView('chat'); };
 
   const sendMsg = useCallback(async (overrideText) => {
     const m = (typeof overrideText === 'string' ? overrideText : newMsg).trim();
@@ -600,13 +718,27 @@ function App() {
       }
       return;
     }
+    if (activeChannel) {
+      const tempId = Date.now();
+      setChannelMessages(p => [...p, { id:tempId, remetente:user.username, conteudo:m, enviada_em:new Date().toISOString(), tipo:'TEXTO', temp:true }]);
+      setNewMsg('');
+      try {
+        await ecosystemService.sendChannelMessage(activeChannel.id, m);
+        const response = await ecosystemService.channelMessages(activeChannel.id);
+        setChannelMessages((response.data.messages || []).map(normalizeEcosystemMessage));
+      } catch (error) {
+        setChannelMessages(p => p.filter(message => message.id !== tempId));
+        setNewMsg(m);
+      }
+      return;
+    }
     if(!selFriend?.conversa_id) return;
     const tempId = Date.now();
     setMsgs(p => [...p, { id:tempId, remetente:user.username, conteudo:m, enviada_em:new Date().toISOString(), temp:true }]);
     setNewMsg('');
     try { await chatService.sendMessage(selFriend.conversa_id, m); const r = await chatService.getMessages(selFriend.conversa_id); setMsgs(r.data.mensagens || []); }
     catch(e) { setMsgs(p => p.filter(msg => msg.id !== tempId)); setNewMsg(m); }
-  }, [newMsg, selFriend, activeGroup, user]);
+  }, [newMsg, selFriend, activeGroup, activeChannel, user]);
 
   const insertText = (textToInsert) => {
     const input = inputRef.current;
@@ -849,8 +981,9 @@ function App() {
 
   const showSidebar = !isMobile || sidebarView === 'list';
   const showChat = !isMobile || sidebarView === 'chat';
-  const activeMessages = showAiChat ? aiMessages : activeGroup ? groupMessages : msgs;
-  const activeName = showAiChat ? 'Thunderbold AI' : activeGroup ? `# ${activeGroup.name}` : selFriend?.username;
+  const activeMessages = showAiChat ? aiMessages : activeGroup ? groupMessages : activeChannel ? channelMessages : msgs;
+  const activeName = showAiChat ? 'Thunderbold AI' : activeGroup ? `#${activeGroup.public_id} ${activeGroup.name}` : activeChannel ? `# ${activeChannel.name}` : selFriend?.username;
+  const isEcosystemChat = Boolean(activeGroup || activeChannel);
 
   const downloadMedia = async (msg) => {
     if (!msg?.id || downloadingId) return;
@@ -951,19 +1084,27 @@ function App() {
             requests={requests}
             groups={groups}
             activeGroup={activeGroup}
+            servers={servers}
+            activeServer={activeServer}
+            channels={channels}
+            activeChannel={activeChannel}
             showAiChat={showAiChat}
             selFriend={selFriend}
             showRequests={showRequests}
             notificationsEnabled={notificationsEnabled}
             apkAvailable={apkAvailable}
-            onOpenConversations={() => { setSelFriend(null); setActiveGroup(null); setShowAiChat(false); setShowRequests(false); if(isMobile) setSidebarView('list'); }}
+            onOpenConversations={() => { setSelFriend(null); setActiveGroup(null); setActiveChannel(null); setShowAiChat(false); setShowRequests(false); if(isMobile) setSidebarView('list'); }}
             onAddFriend={() => setShowSearchModal(true)}
             onOpenAi={openAiChat}
             onSelectFriend={selectFriend}
             onSelectGroup={selectGroup}
             onCreateGroup={createGroup}
-            onAddGroupMember={addGroupMember}
-            onRemoveGroupMember={removeGroupMember}
+            onSearchEcosystem={searchEcosystem}
+            onSelectServer={selectServer}
+            onCreateServer={createServer}
+            onJoinServer={joinServer}
+            onCreateChannel={createChannel}
+            onSelectChannel={selectChannel}
             onToggleRequests={() => setShowRequests(!showRequests)}
             onAcceptRequest={acceptReq}
             onRejectRequest={rejectReq}
@@ -990,16 +1131,16 @@ function App() {
         {/* Chat area */}
         {showChat && (
           <div className="app-chat liquid-chat" style={{ position:'absolute', inset:isMobile ? 0 : 12, width:isMobile ? '100%' : 'auto', height:isMobile ? '100%' : 'auto', display:'flex', flexDirection:'column', background:C.bodyBg, color:C.text, minWidth:0, borderRadius:isMobile ? 0 : 28, overflow:'hidden', border:isMobile ? 'none' : '1px solid rgba(255,255,255,.62)', boxShadow:isMobile ? 'none' : 'inset 0 1px rgba(255,255,255,.9), inset 0 -1px rgba(8,9,11,.05), 0 30px 80px rgba(8,9,11,.16)', backdropFilter:'blur(18px) saturate(135%)', WebkitBackdropFilter:'blur(18px) saturate(135%)', zIndex:10 }}>
-            {(selFriend || showAiChat || activeGroup) ? (
+            {(selFriend || showAiChat || activeGroup || activeChannel) ? (
               <>
                 {/* Chat header */}
                 <div className="chat-header" style={{ height:48, padding:`0 16px 0 ${isMobile ? 16 : (sidebarExpanded ? 312 : 96)}px`, borderBottom:'1px solid '+C.glassBorder, display:'flex', alignItems:'center', gap:12, background:C.glass, backdropFilter:'blur(18px)', WebkitBackdropFilter:'blur(18px)', flexShrink:0 }}>
                   {isMobile && <button onClick={() => setSidebarView('list')} style={{ background:'none', border:'none', padding:4, color:C.accent, display:'flex' }}><I.Back /></button>}
-                  <Avatar name={showAiChat ? 'AI' : activeGroup ? activeGroup.name : selFriend?.username} isAI={showAiChat} online={selFriend?.online} size={36} />
+                  <Avatar name={showAiChat ? 'AI' : activeGroup ? activeGroup.name : activeChannel ? activeChannel.name : selFriend?.username} isAI={showAiChat} online={selFriend?.online} size={36} />
                   <div style={{ flex:1 }}>
                     <div style={{ fontWeight:600, fontSize:15, color:C.text }}>{activeName}</div>
-                    <div style={{ fontSize:11, color: activeGroup ? C.textMuted : (showAiChat ? C.green : (selFriend?.online ? C.green : C.textMuted)) }}>
-                      {activeGroup ? `${activeGroup.participant_count} membros` : (showAiChat ? 'Online' : (selFriend?.online ? 'Online' : 'Offline'))}
+                    <div style={{ fontSize:11, color: (activeGroup || activeChannel) ? C.textMuted : (showAiChat ? C.green : (selFriend?.online ? C.green : C.textMuted)) }}>
+                      {activeGroup ? `${activeGroup.participant_count} membros` : activeChannel ? activeServer?.name : (showAiChat ? 'Online' : (selFriend?.online ? 'Online' : 'Offline'))}
                     </div>
                   </div>
                   {!showAiChat && selFriend && (
@@ -1013,6 +1154,7 @@ function App() {
                       <button style={{ width:32, height:32, borderRadius:'50%', background:'transparent', border:'none', cursor:'pointer', color:C.textSecondary, display:'flex', alignItems:'center', justifyContent:'center', transition:'background 0.15s' }}><I.More /></button>
                     </div>
                   )}
+                  {activeGroup && <GroupSettings group={activeGroup} friends={friends} onAddMember={addGroupMember} onRemoveMember={removeGroupMember} />}
                 </div>
 
                 {/* Messages */}
@@ -1120,7 +1262,7 @@ function App() {
                     <input type="file" id="fa" accept="audio/*" style={{ display:'none' }} onChange={e => { handleFileUpload(e.target.files[0], 'AUDIO'); e.target.value=''; }} />
                     <input type="file" id="fd" accept=".pdf,.doc,.docx,.txt,.xls,.xlsx,.ppt,.pptx,.zip,.rar" style={{ display:'none' }} onChange={e => { handleFileUpload(e.target.files[0], 'ARQUIVO'); e.target.value=''; }} />
 
-                    {!activeGroup && <button onClick={() => { setAttachOpen(!attachOpen); setExtraPanel(null); }} style={{ width:32, height:32, borderRadius:'50%', background:'transparent', border:'none', cursor:'pointer', color:C.textMuted, display:'flex', alignItems:'center', justifyContent:'center', transition:'color 0.15s' }} onMouseEnter={e => e.currentTarget.style.color = C.text} onMouseLeave={e => e.currentTarget.style.color = C.textMuted}>
+                    {!isEcosystemChat && <button onClick={() => { setAttachOpen(!attachOpen); setExtraPanel(null); }} style={{ width:32, height:32, borderRadius:'50%', background:'transparent', border:'none', cursor:'pointer', color:C.textMuted, display:'flex', alignItems:'center', justifyContent:'center', transition:'color 0.15s' }} onMouseEnter={e => e.currentTarget.style.color = C.text} onMouseLeave={e => e.currentTarget.style.color = C.textMuted}>
                       <I.Attach />
                     </button>}
 
@@ -1130,7 +1272,7 @@ function App() {
                         onKeyDown={e => { if(e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); (showAiChat ? sendToAI : () => sendMsg()); } }}
                         placeholder={`Mensagem @${activeName}`}
                         style={{ width:'100%', border:'none', background:'transparent', fontSize:14, outline:'none', color:C.text, fontFamily:'"Segoe UI Variable", "Segoe UI", system-ui, sans-serif', padding:'8px 0' }} />
-                      {attachOpen && !showAiChat && !activeGroup && (
+                      {attachOpen && !showAiChat && !isEcosystemChat && (
                         <div className="glass-panel" style={{ position:'absolute', bottom:48, left:0, background:C.glass, borderRadius:12, boxShadow:'0 4px 20px rgba(0,0,0,0.12)', border:'1px solid '+C.glassBorder, overflow:'hidden', zIndex:10, minWidth:180, animation:'fadeUp 0.15s ease' }}>
                           <button onClick={() => document.getElementById('fi').click()} style={{ display:'flex', alignItems:'center', gap:10, width:'100%', padding:'10px 14px', background:'transparent', border:'none', color:C.text, cursor:'pointer', fontSize:13, fontFamily:'"Segoe UI Variable", "Segoe UI", system-ui, sans-serif', transition:'background 0.15s' }} onMouseEnter={e => e.currentTarget.style.background = C.hover} onMouseLeave={e => e.currentTarget.style.background = 'transparent'}><I.Image /> Foto</button>
                           <button onClick={() => document.getElementById('fv').click()} style={{ display:'flex', alignItems:'center', gap:10, width:'100%', padding:'10px 14px', background:'transparent', border:'none', color:C.text, cursor:'pointer', fontSize:13, fontFamily:'"Segoe UI Variable", "Segoe UI", system-ui, sans-serif', transition:'background 0.15s' }} onMouseEnter={e => e.currentTarget.style.background = C.hover} onMouseLeave={e => e.currentTarget.style.background = 'transparent'}><I.Video /> Video</button>
@@ -1143,7 +1285,7 @@ function App() {
                     <div style={{ position:'relative', display:'flex', gap:2 }}>
                       <button onClick={() => setExtraPanel(extraPanel === 'gift' ? null : 'gift')} style={{ width:32, height:32, borderRadius:'50%', background:'transparent', border:'none', cursor:'pointer', color:C.textMuted, display:'flex', alignItems:'center', justifyContent:'center', transition:'color 0.15s' }} onMouseEnter={e => e.currentTarget.style.color = C.text} onMouseLeave={e => e.currentTarget.style.color = C.textMuted} title="Presente"><I.Gift /></button>
                       <button onClick={() => setExtraPanel(extraPanel === 'sticker' ? null : 'sticker')} style={{ width:32, height:32, borderRadius:'50%', background:'transparent', border:'none', cursor:'pointer', color:C.textMuted, display:'flex', alignItems:'center', justifyContent:'center', transition:'color 0.15s' }} onMouseEnter={e => e.currentTarget.style.color = C.text} onMouseLeave={e => e.currentTarget.style.color = C.textMuted} title="Sticker"><I.Sticker /></button>
-                      {!activeGroup && <button onClick={() => setExtraPanel(extraPanel === 'gif' ? null : 'gif')} style={{ width:32, height:32, borderRadius:'50%', background:'transparent', border:'none', cursor:'pointer', color:C.textMuted, display:'flex', alignItems:'center', justifyContent:'center', transition:'color 0.15s' }} onMouseEnter={e => e.currentTarget.style.color = C.text} onMouseLeave={e => e.currentTarget.style.color = C.textMuted} title="GIF"><I.Gif /></button>}
+                      {!isEcosystemChat && <button onClick={() => setExtraPanel(extraPanel === 'gif' ? null : 'gif')} style={{ width:32, height:32, borderRadius:'50%', background:'transparent', border:'none', cursor:'pointer', color:C.textMuted, display:'flex', alignItems:'center', justifyContent:'center', transition:'color 0.15s' }} onMouseEnter={e => e.currentTarget.style.color = C.text} onMouseLeave={e => e.currentTarget.style.color = C.textMuted} title="GIF"><I.Gif /></button>}
                       <button onClick={() => setExtraPanel(extraPanel === 'emoji' ? null : 'emoji')} style={{ width:32, height:32, borderRadius:'50%', background:'transparent', border:'none', cursor:'pointer', color:C.textMuted, display:'flex', alignItems:'center', justifyContent:'center', transition:'color 0.15s' }} onMouseEnter={e => e.currentTarget.style.color = C.text} onMouseLeave={e => e.currentTarget.style.color = C.textMuted} title="Emoji"><I.Smile /></button>
 
                       {extraPanel && !showAiChat && (
@@ -1176,7 +1318,7 @@ function App() {
                       )}
                     </div>
 
-                    {activeGroup ? (
+                    {isEcosystemChat ? (
                       <button onClick={() => sendMsg()} disabled={!newMsg.trim()} style={{ width:36, height:36, borderRadius:'50%', background: newMsg.trim() ? C.accent : C.hoverBright, border:'none', color:'#ffffff', display:'flex', alignItems:'center', justifyContent:'center', cursor: newMsg.trim() ? 'pointer' : 'default', flexShrink:0, opacity: newMsg.trim() ? 1 : 0.55 }}><I.Send /></button>
                     ) : showAiChat ? (
                       <button onClick={sendToAI} disabled={(!aiInput.trim()) || aiLoading}

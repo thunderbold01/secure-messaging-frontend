@@ -212,6 +212,7 @@ export const adminService = {
 };
 
 export const ecosystemService = {
+    search: (query) => api.get('/ecosystem/search/', { params: { q: query } }),
     servers: () => api.get('/ecosystem/servers/'),
     createServer: (data) => api.post('/ecosystem/servers/', data),
     joinServer: (id) => api.post(`/ecosystem/servers/${id}/join/`, {}),

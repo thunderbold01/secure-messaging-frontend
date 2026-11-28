@@ -1,5 +1,6 @@
 import React, { useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
 import { getSidebarLayout } from '../utils/sidebar';
+import CommunitySection from './CommunitySection';
 
 function Icon({ name, size = 20 }) {
   const common = {
@@ -21,6 +22,7 @@ function Icon({ name, size = 20 }) {
   if (name === 'download') return <svg {...common}><path d="M12 3v12"/><polyline points="7 10 12 15 17 10"/><path d="M5 21h14"/></svg>;
   if (name === 'logout') return <svg {...common}><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg>;
   if (name === 'users') return <svg {...common}><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/></svg>;
+  if (name === 'building') return <svg {...common}><rect x="4" y="2" width="16" height="20" rx="2"/><path d="M9 22v-4h6v4M8 6h.01M16 6h.01M8 10h.01M16 10h.01M8 14h.01M16 14h.01"/></svg>;
   if (name === 'pin') return <svg {...common}><path d="m16 3 5 5-4 2-3 5-2-2-5 5 5-5-2-2 5-3z"/></svg>;
   return <svg {...common}><circle cx="12" cy="12" r="9"/></svg>;
 }
@@ -75,6 +77,10 @@ export default function MorphSidebar({
   requests,
   groups,
   activeGroup,
+  servers,
+  activeServer,
+  channels,
+  activeChannel,
   showAiChat,
   selFriend,
   showRequests,
@@ -86,8 +92,12 @@ export default function MorphSidebar({
   onSelectFriend,
   onSelectGroup,
   onCreateGroup,
-  onAddGroupMember,
-  onRemoveGroupMember,
+  onSearchEcosystem,
+  onSelectServer,
+  onCreateServer,
+  onJoinServer,
+  onCreateChannel,
+  onSelectChannel,
   onToggleRequests,
   onAcceptRequest,
   onRejectRequest,
@@ -103,8 +113,6 @@ export default function MorphSidebar({
   const [showGroupForm, setShowGroupForm] = useState(false);
   const [groupName, setGroupName] = useState('');
   const [groupParticipants, setGroupParticipants] = useState([]);
-  const [showGroupMembers, setShowGroupMembers] = useState(false);
-  const [showGroupInvites, setShowGroupInvites] = useState(false);
   const deferredSearch = useDeferredValue(search);
   const searchRef = useRef(null);
   const expanded = isMobile || hovered || pinned || searchFocused;
@@ -122,9 +130,9 @@ export default function MorphSidebar({
   };
 
   useEffect(() => {
-    setShowGroupMembers(false);
-    setShowGroupInvites(false);
-  }, [activeGroup?.id]);
+    const timeout = setTimeout(() => onSearchEcosystem?.(deferredSearch), 250);
+    return () => clearTimeout(timeout);
+  }, [deferredSearch, onSearchEcosystem]);
 
   const submitGroup = async (event) => {
     event.preventDefault();
@@ -229,7 +237,7 @@ export default function MorphSidebar({
           <div className="sidebar-body expanded-content">
             <label className="search-shell">
               <Icon name="search" size={16}/>
-              <input ref={searchRef} value={search} onFocus={() => setSearchFocused(true)} onBlur={() => setSearchFocused(false)} onChange={(event) => setSearch(event.target.value)} placeholder="Buscar conversa..." aria-label="Buscar conversa"/>
+              <input ref={searchRef} value={search} onFocus={() => setSearchFocused(true)} onBlur={() => setSearchFocused(false)} onChange={(event) => setSearch(event.target.value)} placeholder="Buscar amigo, #ID, grupo ou servidor..." aria-label="Buscar amigo, grupo ou servidor"/>
             </label>
             <div className="nav-stack">
               <NavItem icon="chat" label="Conversas" active={!showAiChat} onClick={onOpenConversations}/>
@@ -264,27 +272,20 @@ export default function MorphSidebar({
             {groups.map(group => (
               <button type="button" className="friend-row" key={group.id} data-active={activeGroup?.id === group.id} onClick={() => onSelectGroup(group)}>
                 <span style={{ width:38, height:38, borderRadius:'50%', background:'rgba(255,255,255,.1)', border:'1px solid rgba(255,255,255,.14)', display:'grid', placeItems:'center', fontWeight:750, flexShrink:0 }}>G</span>
-                <span className="friend-copy"><span className="friend-name" style={{ display:'block' }}>{group.name}</span><span className="friend-status" style={{ display:'block' }}>{group.participant_count} membros</span></span>
+                <span className="friend-copy"><span className="friend-name" style={{ display:'block' }}>#{group.public_id} {group.name}</span><span className="friend-status" style={{ display:'block' }}>{group.participant_count} membros</span></span>
               </button>
             ))}
-            {activeGroup && (
-              <div className="request-card">
-                <div style={{ display:'flex', alignItems:'center', justifyContent:'space-between', gap:8, marginBottom:6 }}><b style={{ fontSize:11 }}>{activeGroup.name}</b><span style={{ fontSize:9, color:'rgba(255,255,255,.4)' }}>{activeGroup.participant_count} membros</span></div>
-                {activeGroup.is_admin && (
-                  <div style={{ display:'flex', gap:5, marginBottom:6 }}>
-                    <button type="button" onClick={() => { setShowGroupMembers(value => !value); setShowGroupInvites(false); }} style={{ flex:1, border:0, borderRadius:7, padding:6, font:'inherit', fontSize:10, fontWeight:650, background:'rgba(255,255,255,.1)', color:'#fff', cursor:'pointer' }}>Membros</button>
-                    <button type="button" onClick={() => { setShowGroupInvites(value => !value); setShowGroupMembers(false); }} style={{ flex:1, border:0, borderRadius:7, padding:6, font:'inherit', fontSize:10, fontWeight:650, background:'rgba(255,255,255,.1)', color:'#fff', cursor:'pointer' }}>Adicionar amigo</button>
-                  </div>
-                )}
-                {showGroupMembers && (activeGroup.participants || []).map(member => (
-                  <div key={member.id} style={{ display:'flex', alignItems:'center', gap:8, padding:'5px 0', fontSize:11, color:'rgba(255,255,255,.72)' }}><span style={{ flex:1 }}>{member.username}</span>{activeGroup.is_admin && member.id !== activeGroup.owner.id && <button type="button" onClick={() => onRemoveGroupMember(member.id)} style={{ border:0, background:'transparent', color:'rgba(255,255,255,.45)', font:'inherit', fontSize:9, cursor:'pointer' }}>Remover</button>}</div>
-                ))}
-                {showGroupInvites && friends.filter(friend => !(activeGroup.participants || []).some(member => member.id === friend.id)).map(friend => (
-                  <div key={friend.id} style={{ display:'flex', alignItems:'center', gap:8, padding:'5px 0', fontSize:11, color:'rgba(255,255,255,.72)' }}><span style={{ flex:1 }}>{friend.username}</span><button type="button" onClick={() => onAddGroupMember(friend.id)} style={{ border:0, background:'transparent', color:'#fff', font:'inherit', fontSize:9, fontWeight:700, cursor:'pointer' }}>Adicionar</button></div>
-                ))}
-                {showGroupInvites && !friends.some(friend => !(activeGroup.participants || []).some(member => member.id === friend.id)) && <div style={{ fontSize:10, color:'rgba(255,255,255,.36)', padding:'5px 0' }}>Nenhum amigo para adicionar.</div>}
-              </div>
-            )}
+            <CommunitySection
+              servers={servers}
+              activeServer={activeServer}
+              channels={channels}
+              activeChannel={activeChannel}
+              onSelectServer={onSelectServer}
+              onSelectChannel={onSelectChannel}
+              onCreateServer={onCreateServer}
+              onJoinServer={onJoinServer}
+              onCreateChannel={onCreateChannel}
+            />
 
             {requests.length > 0 && (
               <>
@@ -342,6 +343,7 @@ export default function MorphSidebar({
             <div className="rail-divider"/>
             <RailButton icon="chat" label="Conversas" active={!showAiChat} badge={requests.length} onClick={onOpenConversations}/>
             <RailButton icon="users" label="Grupos" onClick={() => setPinned(true)}/>
+            <RailButton icon="building" label="Comunidades" onClick={() => setPinned(true)}/>
             <RailButton icon="bot" label="Assistente AI" active={showAiChat} onClick={onOpenAi}/>
             <RailButton icon="bell" label="Notificações" active={notificationsEnabled} onClick={onToggleNotifications}/>
             <RailButton icon="download" label={apkAvailable ? 'Baixar APK' : 'APK em preparação'} onClick={onApkDownload}/>
