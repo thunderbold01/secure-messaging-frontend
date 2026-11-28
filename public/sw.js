@@ -1,6 +1,6 @@
 'use strict';
 
-const CACHE_NAME = 'cipherchat-v6';
+const CACHE_NAME = 'cipherchat-v7';
 const PRECACHE_URLS = [
     '/chat',
     '/login.html',
@@ -11,6 +11,8 @@ const PRECACHE_URLS = [
     '/icon-192x192.png',
     '/icon-512x512.png',
     '/backgrounds/geometric-glass.jpg',
+    '/3d-background-with-white-cubes.jpg',
+    '/1024x1024.webp',
 ];
 
 self.addEventListener('install', (event) => {

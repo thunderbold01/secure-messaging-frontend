@@ -13,6 +13,8 @@ import EncryptButton from './components/EncryptButton';
 import MorphSidebar from './components/MorphSidebar';
 import CommunitySection from './components/CommunitySection';
 import GroupSettings from './components/GroupSettings';
+import ServerSettings from './components/ServerSettings';
+import RoomCall from './RoomCall';
 
 function escapeHtml(str) {
   if (typeof str !== 'string') return str;
@@ -22,12 +24,13 @@ function escapeHtml(str) {
 }
 
 function normalizeEcosystemMessage(message) {
+  const media = message.media_base64 ? `data:${message.media_type || 'audio/webm'};base64,${message.media_base64}` : null;
   return {
     id: message.id,
     remetente: message.sender?.username || message.remetente || '',
-    conteudo: message.content ?? message.conteudo ?? '',
+    conteudo: media || ((message.content ?? message.conteudo) || ''),
     enviada_em: message.created_at || message.enviada_em,
-    tipo: 'TEXTO',
+    tipo: media ? 'AUDIO' : 'TEXTO',
   };
 }
 
@@ -272,6 +275,7 @@ function App() {
   const [channels, setChannels] = useState([]);
   const [activeChannel, setActiveChannel] = useState(null);
   const [channelMessages, setChannelMessages] = useState([]);
+  const [activeRoom, setActiveRoom] = useState(null);
   const [showAiChat, setShowAiChat] = useState(false);
   const [loading, setLoading] = useState(false);
   const [friends, setFriends] = useState([]);
@@ -570,10 +574,24 @@ function App() {
     } catch (error) {}
   }, [loadGroups, loadServers]);
 
+  const notifyCreated = (message) => {
+    setToast({ text: message, type: 'success' });
+    setTimeout(() => setToast(null), 4500);
+    try {
+      attention.playChime();
+      attention.vibrate([100, 50, 100]);
+      window.chataaeeNative?.message?.({ sender: 'ChatAAEE', type: 'TEXTO' });
+      if (window.Notification?.permission === 'granted') {
+        new window.Notification('ChatAAEE', { body: message, tag: `created-${Date.now()}` });
+      }
+    } catch (error) {}
+  };
+
   const createGroup = async (name, participants = []) => {
     try {
       await ecosystemService.createGroup({ name, participants });
       await loadGroups();
+      notifyCreated('Grupo criado com sucesso.');
       return true;
     } catch (error) {
       setToast({ text: error.response?.data?.error || 'Nao foi possivel criar o grupo', type: 'error' });
@@ -607,6 +625,7 @@ function App() {
       const response = await ecosystemService.addGroupMember(activeGroup.id, userId);
       setActiveGroup(response.data);
       await loadGroups();
+      notifyCreated('Amigo adicionado ao grupo.');
       return true;
     } catch (error) {
       setToast({ text: error.response?.data?.error || 'Nao foi possivel adicionar o amigo', type: 'error' });
@@ -621,6 +640,7 @@ function App() {
       const response = await ecosystemService.removeGroupMember(activeGroup.id, userId);
       setActiveGroup(response.data);
       await loadGroups();
+      notifyCreated('Membro removido do grupo.');
       return true;
     } catch (error) {
       setToast({ text: error.response?.data?.error || 'Nao foi possivel remover o membro', type: 'error' });
@@ -633,6 +653,7 @@ function App() {
     try {
       await ecosystemService.createServer({ name, is_public: true });
       await loadServers();
+      notifyCreated('Servidor criado com sucesso.');
       return true;
     } catch (error) {
       setToast({ text: error.response?.data?.error || 'Nao foi possivel criar o servidor', type: 'error' });
@@ -646,6 +667,7 @@ function App() {
       await ecosystemService.joinServer(server.id);
       await loadServers();
       if (activeServer?.id === server.id) await loadChannels(server.id);
+      notifyCreated('Entrada no servidor concluida.');
       return true;
     } catch (error) {
       setToast({ text: error.response?.data?.error || 'Nao foi possivel entrar no servidor', type: 'error' });
@@ -662,10 +684,16 @@ function App() {
   }, []);
 
   const selectServer = async (server) => {
+    setSelFriend(null);
+    setActiveGroup(null);
+    setShowAiChat(false);
+    setShowRequests(false);
     setActiveServer(server);
     setActiveChannel(null);
     setChannelMessages([]);
+    setNewMsg('');
     await loadChannels(server.id);
+    if (isMobile) setSidebarView('chat');
   };
 
   const createChannel = async (name, kind) => {
@@ -673,6 +701,7 @@ function App() {
     try {
       await ecosystemService.createChannel(activeServer.id, { name, kind });
       await loadChannels(activeServer.id);
+      notifyCreated('Canal criado com sucesso.');
       return true;
     } catch (error) {
       setToast({ text: error.response?.data?.error || 'Nao foi possivel criar o canal', type: 'error' });
@@ -680,6 +709,8 @@ function App() {
       return false;
     }
   };
+
+  const startRoomCall = (room, callType, title) => setActiveRoom({ room, callType, title });
 
   const selectChannel = async (channel) => {
     setSelFriend(null);
@@ -694,6 +725,9 @@ function App() {
       setChannelMessages((response.data.messages || []).map(normalizeEcosystemMessage));
     } catch (error) {}
     if (isMobile) setSidebarView('chat');
+    if (channel.kind === 'voice' || channel.kind === 'video') {
+      startRoomCall(`channel:${channel.id}`, channel.kind, `${activeServer?.name || 'Servidor'} · ${channel.name}`);
+    }
   };
 
   const selectFriend = (f) => { if(f?.id === 'ai') openAiChat(); else { setSelFriend(f); setActiveGroup(null); setActiveChannel(null); setShowAiChat(false); setShowRequests(false); if(isMobile) setSidebarView('chat'); } };
@@ -844,12 +878,18 @@ function App() {
         const blob = new Blob(audioChunksRef.current, { type: mr.mimeType || 'audio/webm' });
         const reader = new FileReader();
         reader.onload = async (ev) => {
-          if (!selFriend?.conversa_id) return;
           setUploading(true);
           try {
-            await chatService.sendFile(selFriend.conversa_id, ev.target.result, 'AUDIO', 'gravacao.webm', 'audio/webm', true);
-            const r = await chatService.getMessages(selFriend.conversa_id);
-            setMsgs(r.data.mensagens || []);
+            if (activeGroup) {
+              const encoded = String(ev.target.result).split(',')[1] || '';
+              await ecosystemService.sendGroupAudio(activeGroup.id, encoded, 'gravacao.webm', 'audio/webm');
+              const response = await ecosystemService.groupMessages(activeGroup.id);
+              setGroupMessages((response.data.messages || []).map(normalizeEcosystemMessage));
+            } else if (selFriend?.conversa_id) {
+              await chatService.sendFile(selFriend.conversa_id, ev.target.result, 'AUDIO', 'gravacao.webm', 'audio/webm', true);
+              const r = await chatService.getMessages(selFriend.conversa_id);
+              setMsgs(r.data.mensagens || []);
+            }
           } catch(e) { alert('Erro ao enviar audio'); }
           setUploading(false);
         };
@@ -982,8 +1022,9 @@ function App() {
   const showSidebar = !isMobile || sidebarView === 'list';
   const showChat = !isMobile || sidebarView === 'chat';
   const activeMessages = showAiChat ? aiMessages : activeGroup ? groupMessages : activeChannel ? channelMessages : msgs;
-  const activeName = showAiChat ? 'Thunderbold AI' : activeGroup ? `#${activeGroup.public_id} ${activeGroup.name}` : activeChannel ? `# ${activeChannel.name}` : selFriend?.username;
+  const activeName = showAiChat ? 'Thunderbold AI' : activeGroup ? `#${activeGroup.public_id} ${activeGroup.name}` : activeChannel ? `# ${activeChannel.name}` : activeServer ? `#${activeServer.public_id} ${activeServer.name}` : selFriend?.username;
   const isEcosystemChat = Boolean(activeGroup || activeChannel);
+  const isServerOverview = Boolean(activeServer && !activeChannel);
 
   const downloadMedia = async (msg) => {
     if (!msg?.id || downloadingId) return;
@@ -1000,7 +1041,7 @@ function App() {
   const renderMedia = (msg) => {
     const safeContent = typeof msg.conteudo === 'string' ? msg.conteudo : '';
     const safeName = typeof msg.nome_arquivo === 'string' ? msg.nome_arquivo : 'Ficheiro';
-    const canDownload = !(msg.tipo === 'AUDIO' && (msg.is_recording || /^gravacao/i.test(safeName)));
+    const canDownload = !isEcosystemChat && !(msg.tipo === 'AUDIO' && (msg.is_recording || /^gravacao/i.test(safeName)));
     const downloadButton = canDownload ? (
       <button
         onClick={(event) => { event.stopPropagation(); downloadMedia(msg); }}
@@ -1103,7 +1144,6 @@ function App() {
             onSelectServer={selectServer}
             onCreateServer={createServer}
             onJoinServer={joinServer}
-            onCreateChannel={createChannel}
             onSelectChannel={selectChannel}
             onToggleRequests={() => setShowRequests(!showRequests)}
             onAcceptRequest={acceptReq}
@@ -1131,16 +1171,16 @@ function App() {
         {/* Chat area */}
         {showChat && (
           <div className="app-chat liquid-chat" style={{ position:'absolute', inset:isMobile ? 0 : 12, width:isMobile ? '100%' : 'auto', height:isMobile ? '100%' : 'auto', display:'flex', flexDirection:'column', background:C.bodyBg, color:C.text, minWidth:0, borderRadius:isMobile ? 0 : 28, overflow:'hidden', border:isMobile ? 'none' : '1px solid rgba(255,255,255,.62)', boxShadow:isMobile ? 'none' : 'inset 0 1px rgba(255,255,255,.9), inset 0 -1px rgba(8,9,11,.05), 0 30px 80px rgba(8,9,11,.16)', backdropFilter:'blur(18px) saturate(135%)', WebkitBackdropFilter:'blur(18px) saturate(135%)', zIndex:10 }}>
-            {(selFriend || showAiChat || activeGroup || activeChannel) ? (
+            {(selFriend || showAiChat || activeGroup || activeChannel || activeServer) ? (
               <>
                 {/* Chat header */}
                 <div className="chat-header" style={{ height:48, padding:`0 16px 0 ${isMobile ? 16 : (sidebarExpanded ? 312 : 96)}px`, borderBottom:'1px solid '+C.glassBorder, display:'flex', alignItems:'center', gap:12, background:C.glass, backdropFilter:'blur(18px)', WebkitBackdropFilter:'blur(18px)', flexShrink:0 }}>
                   {isMobile && <button onClick={() => setSidebarView('list')} style={{ background:'none', border:'none', padding:4, color:C.accent, display:'flex' }}><I.Back /></button>}
-                  <Avatar name={showAiChat ? 'AI' : activeGroup ? activeGroup.name : activeChannel ? activeChannel.name : selFriend?.username} isAI={showAiChat} online={selFriend?.online} size={36} />
+                  <Avatar name={showAiChat ? 'AI' : activeGroup ? activeGroup.name : activeChannel ? activeChannel.name : activeServer ? activeServer.name : selFriend?.username} isAI={showAiChat} online={selFriend?.online} size={36} />
                   <div style={{ flex:1 }}>
                     <div style={{ fontWeight:600, fontSize:15, color:C.text }}>{activeName}</div>
                     <div style={{ fontSize:11, color: (activeGroup || activeChannel) ? C.textMuted : (showAiChat ? C.green : (selFriend?.online ? C.green : C.textMuted)) }}>
-                      {activeGroup ? `${activeGroup.participant_count} membros` : activeChannel ? activeServer?.name : (showAiChat ? 'Online' : (selFriend?.online ? 'Online' : 'Offline'))}
+                      {activeGroup ? `${activeGroup.participant_count} membros` : activeChannel ? activeServer?.name : activeServer ? 'Servidor' : (showAiChat ? 'Online' : (selFriend?.online ? 'Online' : 'Offline'))}
                     </div>
                   </div>
                   {!showAiChat && selFriend && (
@@ -1154,9 +1194,19 @@ function App() {
                       <button style={{ width:32, height:32, borderRadius:'50%', background:'transparent', border:'none', cursor:'pointer', color:C.textSecondary, display:'flex', alignItems:'center', justifyContent:'center', transition:'background 0.15s' }}><I.More /></button>
                     </div>
                   )}
+                  {activeGroup && <div style={{ display:'flex', gap:4 }}><button onClick={() => startRoomCall(`group:${activeGroup.id}`, 'voice', activeGroup.name)} title="Chamada de voz do grupo" style={{ width:32, height:32, borderRadius:'50%', background:C.hover, border:'none', color:C.text, cursor:'pointer', display:'grid', placeItems:'center' }}><I.Phone/></button><button onClick={() => startRoomCall(`group:${activeGroup.id}`, 'video', activeGroup.name)} title="Video chamada do grupo" style={{ width:32, height:32, borderRadius:'50%', background:C.hover, border:'none', color:C.text, cursor:'pointer', display:'grid', placeItems:'center' }}><I.Video/></button></div>}
                   {activeGroup && <GroupSettings group={activeGroup} friends={friends} onAddMember={addGroupMember} onRemoveMember={removeGroupMember} />}
+                  {activeServer && <ServerSettings server={activeServer} onCreateChannel={createChannel} />}
                 </div>
 
+                {isServerOverview ? (
+                  <div style={{ flex:1, display:'flex', flexDirection:'column', alignItems:'center', justifyContent:'center', padding:24, textAlign:'center' }}>
+                    <div style={{ width:72, height:72, borderRadius:22, background:C.inputBg, display:'grid', placeItems:'center', fontSize:30, marginBottom:14 }}>#</div>
+                    <strong style={{ fontSize:18 }}>{activeName}</strong>
+                    <div style={{ fontSize:12, color:C.textMuted, marginTop:6 }}>{activeServer.description || 'Servidor da comunidade'}</div>
+                    <div style={{ fontSize:11, color:C.textMuted, marginTop:10 }}>{channels.length} canais · use a engrenagem para gerir</div>
+                  </div>
+                ) : (<>
                 {/* Messages */}
                 <div className="messages-pane" style={{ flex:1, overflowY:'auto', padding:isMobile ? '12px 16px' : `12px 24px 12px ${sidebarExpanded ? 312 : 96}px`, display:'flex', flexDirection:'column', gap:2, background:C.bodyBg }}>
                   <div style={{ textAlign:'center', padding:'16px 0' }}>
@@ -1318,7 +1368,9 @@ function App() {
                       )}
                     </div>
 
-                    {isEcosystemChat ? (
+                    {activeGroup ? (
+                      newMsg.trim() ? <button onClick={() => sendMsg()} style={{ width:36, height:36, borderRadius:'50%', background:C.accent, border:'none', color:'#ffffff', display:'flex', alignItems:'center', justifyContent:'center', cursor:'pointer', flexShrink:0 }}><I.Send /></button> : <button onClick={toggleRecording} style={{ width:36, height:36, borderRadius:'50%', background: recording ? C.danger : 'transparent', border:'none', color: recording ? '#fff' : C.textMuted, display:'flex', alignItems:'center', justifyContent:'center', cursor:'pointer', flexShrink:0 }}><I.Mic /></button>
+                    ) : isEcosystemChat ? (
                       <button onClick={() => sendMsg()} disabled={!newMsg.trim()} style={{ width:36, height:36, borderRadius:'50%', background: newMsg.trim() ? C.accent : C.hoverBright, border:'none', color:'#ffffff', display:'flex', alignItems:'center', justifyContent:'center', cursor: newMsg.trim() ? 'pointer' : 'default', flexShrink:0, opacity: newMsg.trim() ? 1 : 0.55 }}><I.Send /></button>
                     ) : showAiChat ? (
                       <button onClick={sendToAI} disabled={(!aiInput.trim()) || aiLoading}
@@ -1332,6 +1384,7 @@ function App() {
                     )}
                   </div>
                 </div>
+                </>)}
               </>
             ) : (
               /* Empty state */
@@ -1342,6 +1395,8 @@ function App() {
           </div>
         )}
       </div>
+
+      {activeRoom && <RoomCall room={activeRoom.room} callType={activeRoom.callType} title={activeRoom.title} currentUser={user} onEndCall={() => setActiveRoom(null)} />}
 
       {/* MediaCallRelay - rendered OUTSIDE the container so position:fixed works */}
       {activeCall && (
