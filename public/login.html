@@ -118,6 +118,7 @@
             const btn=document.getElementById('btn'),u=document.getElementById('username').value.trim(),p=passInput.value;
             if(!u||!p){document.querySelectorAll('.input-wrap input').forEach(i=>{if(!i.value){i.style.animation='none';i.offsetHeight;i.style.animation='shake 0.4s ease'}});return}
             if(u.length<3||u.length>30){showErr('Username deve ter entre 3 e 30 caracteres');return}
+            if(!/^[A-Za-z0-9_.-]{3,30}$/.test(u)&&u.indexOf('@')===-1){showErr('Username contém caracteres inválidos.');return}
             if(p.length<8){showErr('Password deve ter pelo menos 8 caracteres');return}
             if(p.length>128){showErr('Password muito longo');return}
             btn.classList.add('loading');btn.disabled=true;let timeoutId;

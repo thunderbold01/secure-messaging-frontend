@@ -276,10 +276,12 @@ function App() {
   const [activeServer, setActiveServer] = useState(null);
   const [channels, setChannels] = useState([]);
   const [activeChannel, setActiveChannel] = useState(null);
+  const [channelCategories, setChannelCategories] = useState([]);
   const [channelMessages, setChannelMessages] = useState([]);
   const [activeRoom, setActiveRoom] = useState(null);
   const [showContacts, setShowContacts] = useState(false);
   const [channelPresence, setChannelPresence] = useState({});
+  const [serverLookup, setServerLookup] = useState(null);
   const [showAiChat, setShowAiChat] = useState(false);
   const [loading, setLoading] = useState(false);
   const [friends, setFriends] = useState([]);
@@ -568,6 +570,7 @@ function App() {
   const searchEcosystem = useCallback(async (query) => {
     const term = query.trim();
     if (!term) {
+      setServerLookup(null);
       await Promise.all([loadGroups(), loadServers()]);
       return;
     }
@@ -575,6 +578,8 @@ function App() {
       const response = await ecosystemService.search(term);
       setGroups(response.data.groups || []);
       setServers(response.data.servers || []);
+      const numeric = /^#?\d+$/.test(term);
+      setServerLookup(numeric && response.data.servers?.[0] ? response.data.servers[0] : null);
     } catch (error) {}
   }, [loadGroups, loadServers]);
 
@@ -654,9 +659,53 @@ function App() {
     }
   };
 
-  const createServer = async (name) => {
+  const promoteGroupAdmin = async (userId) => {
+    if (!activeGroup?.is_admin) return false;
     try {
-      await ecosystemService.createServer({ name, is_public: true });
+      const response = await ecosystemService.promoteGroupAdmin(activeGroup.id, userId);
+      setActiveGroup(response.data);
+      notifyCreated('Membro promovido a administrador.');
+      return true;
+    } catch (error) {
+      setToast({ text: error.response?.data?.error || 'Nao foi possivel promover o membro', type: 'error' });
+      setTimeout(() => setToast(null), 4000);
+      return false;
+    }
+  };
+
+  const demoteGroupAdmin = async (userId) => {
+    if (!activeGroup?.is_admin) return false;
+    try {
+      const response = await ecosystemService.demoteGroupAdmin(activeGroup.id, userId);
+      setActiveGroup(response.data);
+      notifyCreated('Cargo de administrador removido.');
+      return true;
+    } catch (error) {
+      setToast({ text: error.response?.data?.error || 'Nao foi possivel rebaixar o administrador', type: 'error' });
+      setTimeout(() => setToast(null), 4000);
+      return false;
+    }
+  };
+
+  const leaveGroup = async () => {
+    try {
+      await ecosystemService.leaveGroup(activeGroup.id);
+      setActiveGroup(null);
+      setGroupMessages([]);
+      await loadGroups();
+      notifyCreated('Saiste do grupo.');
+      return true;
+    } catch (error) {
+      setToast({ text: error.response?.data?.error || 'Nao foi possivel sair do grupo', type: 'error' });
+      setTimeout(() => setToast(null), 4000);
+      return false;
+    }
+  };
+
+  const createServer = async (data) => {
+    try {
+      const payload = typeof data === 'string' ? { name: data, is_public: true } : { is_public: true, ...data };
+      await ecosystemService.createServer(payload);
       await loadServers();
       notifyCreated('Servidor criado com sucesso.');
       return true;
@@ -681,11 +730,19 @@ function App() {
     }
   };
 
+  const joinServerLookup = async () => {
+    if (!serverLookup) return false;
+    const joined = await joinServer(serverLookup);
+    if (joined) setServerLookup(null);
+    return joined;
+  };
+
   const loadChannels = useCallback(async (serverId) => {
     try {
       const response = await ecosystemService.channels(serverId);
       const items = response.data.channels || [];
       setChannels(items);
+      setChannelCategories(response.data.categories || []);
       const mediaChannels = items.filter(channel => channel.kind === 'voice' || channel.kind === 'video');
       const entries = await Promise.all(mediaChannels.map(async channel => {
         try {
@@ -726,14 +783,80 @@ function App() {
     setActiveChannel(null);
     setChannelMessages([]);
     setNewMsg('');
+    try {
+      const detail = await ecosystemService.serverDetail(server.id);
+      setActiveServer(detail.data);
+    } catch (error) {}
     await loadChannels(server.id);
     if (isMobile) setSidebarView('chat');
   };
 
-  const createChannel = async (name, kind) => {
+  const addServerMember = async (userId) => {
     if (!activeServer?.can_manage) return false;
     try {
-      await ecosystemService.createChannel(activeServer.id, { name, kind });
+      const response = await ecosystemService.addServerMember(activeServer.id, userId);
+      setActiveServer(response.data);
+      await loadServers();
+      notifyCreated('Membro adicionado ao servidor.');
+      return true;
+    } catch (error) {
+      setToast({ text: error.response?.data?.error || 'Nao foi possivel adicionar o membro', type: 'error' });
+      setTimeout(() => setToast(null), 4000);
+      return false;
+    }
+  };
+
+  const removeServerMember = async (userId) => {
+    if (!activeServer?.can_manage) return false;
+    try {
+      const response = await ecosystemService.removeServerMember(activeServer.id, userId);
+      setActiveServer(response.data);
+      await loadServers();
+      notifyCreated('Membro removido do servidor.');
+      return true;
+    } catch (error) {
+      setToast({ text: error.response?.data?.error || 'Nao foi possivel remover o membro', type: 'error' });
+      setTimeout(() => setToast(null), 4000);
+      return false;
+    }
+  };
+
+  const updateServerMemberRole = async (userId, role, extra = {}) => {
+    if (!activeServer?.can_manage) return false;
+    try {
+      const response = await ecosystemService.updateServerMemberRole(activeServer.id, userId, role, extra);
+      setActiveServer(response.data);
+      await loadServers();
+      notifyCreated('Cargo atualizado no servidor.');
+      return true;
+    } catch (error) {
+      setToast({ text: error.response?.data?.error || 'Nao foi possivel atualizar o cargo', type: 'error' });
+      setTimeout(() => setToast(null), 4000);
+      return false;
+    }
+  };
+
+  const leaveServer = async () => {
+    try {
+      await ecosystemService.leaveServer(activeServer.id);
+      setActiveServer(null);
+      setActiveChannel(null);
+      setChannelMessages([]);
+      await loadServers();
+      notifyCreated('Saiste do servidor.');
+      return true;
+    } catch (error) {
+      setToast({ text: error.response?.data?.error || 'Nao foi possivel sair do servidor', type: 'error' });
+      setTimeout(() => setToast(null), 4000);
+      return false;
+    }
+  };
+
+  const createChannel = async (data) => {
+    if (!activeServer?.can_manage) return false;
+    try {
+      const payload = typeof data === 'string' ? { name: data, kind: 'text' } : data;
+      await ecosystemService.createChannel(activeServer.id, payload);
       await loadChannels(activeServer.id);
       notifyCreated('Canal criado com sucesso.');
       return true;
@@ -1168,8 +1291,12 @@ function App() {
             servers={servers}
             activeServer={activeServer}
             channels={channels}
+            channelCategories={channelCategories}
             activeChannel={activeChannel}
             channelPresence={channelPresence}
+            serverLookup={serverLookup}
+            onDismissServerLookup={() => setServerLookup(null)}
+            onJoinServerLookup={joinServerLookup}
             showAiChat={showAiChat}
             selFriend={selFriend}
             showRequests={showRequests}
@@ -1237,8 +1364,8 @@ function App() {
                     </div>
                   )}
                   {activeGroup && <div style={{ display:'flex', gap:4 }}><button onClick={() => startRoomCall(`group:${activeGroup.id}`, 'voice', activeGroup.name)} title="Chamada de voz do grupo" style={{ width:32, height:32, borderRadius:'50%', background:C.hover, border:'none', color:C.text, cursor:'pointer', display:'grid', placeItems:'center' }}><I.Phone/></button><button onClick={() => startRoomCall(`group:${activeGroup.id}`, 'video', activeGroup.name)} title="Video chamada do grupo" style={{ width:32, height:32, borderRadius:'50%', background:C.hover, border:'none', color:C.text, cursor:'pointer', display:'grid', placeItems:'center' }}><I.Video/></button></div>}
-                  {activeGroup && <GroupSettings group={activeGroup} friends={friends} onAddMember={addGroupMember} onRemoveMember={removeGroupMember} />}
-                  {activeServer && <ServerSettings server={activeServer} onCreateChannel={createChannel} />}
+                  {activeGroup && <GroupSettings group={activeGroup} friends={friends} onAddMember={addGroupMember} onRemoveMember={removeGroupMember} onPromote={promoteGroupAdmin} onDemote={demoteGroupAdmin} onLeave={leaveGroup} />}
+                  {activeServer && <ServerSettings server={activeServer} friends={friends} onCreateChannel={createChannel} onAddMember={addServerMember} onRemoveMember={removeServerMember} onUpdateRole={updateServerMemberRole} onLeave={leaveServer} onServerUpdate={setActiveServer} onChannelsUpdate={loadChannels} />}
                 </div>
 
                 {isContactsView ? (
