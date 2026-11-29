@@ -16,6 +16,7 @@ import GroupSettings from './components/GroupSettings';
 import ServerSettings from './components/ServerSettings';
 import RoomCall from './RoomCall';
 import ContactsPanel from './components/ContactsPanel';
+import UpdateBanner from './components/UpdateBanner';
 
 function escapeHtml(str) {
   if (typeof str !== 'string') return str;
@@ -1441,6 +1442,7 @@ function App() {
         )}
       </div>
 
+      <UpdateBanner />
       {activeRoom && !activeChannel && <RoomCall room={activeRoom.room} callType={activeRoom.callType} title={activeRoom.title} currentUser={user} onEndCall={() => setActiveRoom(null)} />}
 
       {/* MediaCallRelay - rendered OUTSIDE the container so position:fixed works */}
