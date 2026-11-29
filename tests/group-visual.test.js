@@ -8,6 +8,7 @@ const sidebar = await readFile(new URL('../src/components/MorphSidebar.jsx', imp
 const groupSettings = await readFile(new URL('../src/components/GroupSettings.jsx', import.meta.url), 'utf8');
 const languages = await readFile(new URL('../src/utils/languages.js', import.meta.url), 'utf8');
 const modal = await readFile(new URL('../src/components/CreateCommunityModal.jsx', import.meta.url), 'utf8');
+const css = await readFile(new URL('../src/styles/redesign.css', import.meta.url), 'utf8');
 
 test('group API exposes invitations, roles, polls, events, documents, calls and moderation', () => {
   for (const method of [
@@ -57,9 +58,9 @@ test('sidebar drops neon cyan and uses layered 3D glass', () => {
   for (const neon of ['#7dd3fc', '#38bdf8', '#0ea5e9']) {
     assert.ok(!sidebar.includes(neon), `neon color remains: ${neon}`);
   }
-  assert.ok(sidebar.includes('backdrop-filter:blur'));
-  assert.ok(sidebar.includes('inset 0 1px'));
-  assert.ok(sidebar.includes('linear-gradient'));
-  assert.ok(sidebar.includes('touch-action:pan-y'));
-  assert.ok(app.includes("inset:0, width:'100%', height:'100%'"));
+  assert.ok(css.includes('backdrop-filter: blur'));
+  assert.ok(css.includes('box-shadow: var(--shadow-xl)'));
+  assert.ok(css.includes('linear-gradient'));
+  assert.ok(css.includes('touch-action: pan-y'));
+  assert.ok(app.includes('ref-main-content'));
 });

@@ -14,7 +14,9 @@ import MorphSidebar from './components/MorphSidebar';
 import CommunitySection from './components/CommunitySection';
 import GroupSettings from './components/GroupSettings';
 import ServerSettings from './components/ServerSettings';
+import MembersPanel from './components/MembersPanel';
 import RoomCall from './RoomCall';
+import './styles/redesign.css';
 import ContactsPanel from './components/ContactsPanel';
 import UpdateBanner from './components/UpdateBanner';
 
@@ -26,13 +28,16 @@ function escapeHtml(str) {
 }
 
 function normalizeEcosystemMessage(message) {
-  const media = message.media_base64 ? `data:${message.media_type || 'audio/webm'};base64,${message.media_base64}` : null;
+  const mediaType = message.media_type || '';
+  const media = message.media_base64 ? `data:${mediaType || 'application/octet-stream'};base64,${message.media_base64}` : null;
+  const tipo = media ? (mediaType.startsWith('image/') ? 'IMAGEM' : mediaType.startsWith('video/') ? 'VIDEO' : mediaType.startsWith('audio/') ? 'AUDIO' : 'ARQUIVO') : 'TEXTO';
   return {
     id: message.id,
     remetente: message.sender?.username || message.remetente || '',
     conteudo: media || ((message.content ?? message.conteudo) || ''),
     enviada_em: message.created_at || message.enviada_em,
-    tipo: media ? 'AUDIO' : 'TEXTO',
+    tipo,
+    nome_arquivo: message.media_name || '',
     reply_to: message.reply_to || null,
     is_pinned: Boolean(message.is_pinned),
     is_deleted: Boolean(message.is_deleted),
@@ -314,6 +319,7 @@ function App() {
   const [notificationsEnabled, setNotificationsEnabled] = useState(false);
   const [apkAvailable, setApkAvailable] = useState(false);
   const [sidebarExpanded, setSidebarExpanded] = useState(false);
+  const [showMembersPanel, setShowMembersPanel] = useState(false);
   const [recording, setRecording] = useState(false);
   const [recordTime, setRecordTime] = useState(0);
   const [callMinimized, setCallMinimized] = useState(false);
@@ -973,9 +979,9 @@ function App() {
   };
 
   const handleFileUpload = useCallback(async (file, tipo) => {
-    if(!file || !selFriend?.conversa_id) return;
+    if (!file || (!selFriend?.conversa_id && !activeGroup && !activeChannel)) return;
     const maxSize = 10 * 1024 * 1024;
-    if(file.size > maxSize) { alert('Arquivo muito grande (maximo 10MB)'); return; }
+    if (file.size > maxSize) { alert('Arquivo muito grande (maximo 10MB)'); return; }
     const allowedExts = {
       'IMAGEM': ['jpg', 'jpeg', 'png', 'gif', 'webp'],
       'VIDEO': ['mp4', 'webm', 'ogg'],
@@ -984,24 +990,35 @@ function App() {
     };
     const uploadFile = tipo === 'IMAGEM' ? await optimizeImageForUpload(file) : file;
     const ext = uploadFile.name.split('.').pop().toLowerCase();
-    if(allowedExts[tipo] && !allowedExts[tipo].includes(ext)) { alert('Tipo de arquivo nao permitido'); return; }
+    if (allowedExts[tipo] && !allowedExts[tipo].includes(ext)) { alert('Tipo de arquivo nao permitido'); return; }
     setAttachOpen(false);
     setUploading(true);
     try {
       const reader = new FileReader();
       reader.onload = async (ev) => {
-        const base64 = ev.target.result;
+        const dataUrl = String(ev.target.result);
+        const base64 = dataUrl.includes(',') ? dataUrl.split(',')[1] : dataUrl;
         const mime = tipo === 'IMAGEM' ? 'image/' + (ext === 'jpg' ? 'jpeg' : ext) :
                      tipo === 'VIDEO' ? 'video/' + ext :
                      tipo === 'AUDIO' ? uploadFile.type || 'audio/webm' : uploadFile.type || 'application/octet-stream';
-        await chatService.sendFile(selFriend.conversa_id, base64, tipo, uploadFile.name, mime);
-        const r = await chatService.getMessages(selFriend.conversa_id);
-        setMsgs(r.data.mensagens || []);
+        if (activeGroup) {
+          await ecosystemService.sendGroupAudio(activeGroup.id, base64, uploadFile.name, mime);
+          const response = await ecosystemService.groupMessages(activeGroup.id);
+          setGroupMessages((response.data.messages || []).map(normalizeEcosystemMessage));
+        } else if (activeChannel) {
+          await ecosystemService.sendChannelMessage(activeChannel.id, '', { media_base64: base64, media_name: uploadFile.name, media_type: mime });
+          const response = await ecosystemService.channelMessages(activeChannel.id);
+          setChannelMessages((response.data.messages || []).map(normalizeEcosystemMessage));
+        } else {
+          await chatService.sendFile(selFriend.conversa_id, dataUrl, tipo, uploadFile.name, mime);
+          const response = await chatService.getMessages(selFriend.conversa_id);
+          setMsgs(response.data.mensagens || []);
+        }
         setUploading(false);
       };
       reader.readAsDataURL(uploadFile);
-    } catch(e) { setUploading(false); }
-  }, [selFriend]);
+    } catch (error) { setUploading(false); setToast({ text: error.response?.data?.error || 'Nao foi possivel enviar o ficheiro.', type: 'error' }); setTimeout(() => setToast(null), 4000); }
+  }, [selFriend, activeGroup, activeChannel]);
 
   const sendToAI = useCallback(async () => {
     if(!aiInput.trim() || aiLoading) return;
@@ -1180,6 +1197,23 @@ function App() {
   const ft = (iso) => formatMZTime(iso);
   const todayMZ = formatMZLongDate();
 
+  useEffect(() => {
+    window.chataaeeBack = () => {
+      if (window.__chataaeeModalOpen) { window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' })); return true; }
+      if (showSearchModal) { setShowSearchModal(false); return true; }
+      if (showMembersPanel) { setShowMembersPanel(false); return true; }
+      if (extraPanel) { setExtraPanel(null); return true; }
+      if (attachOpen) { setAttachOpen(false); return true; }
+      if (activeRoom) { setActiveRoom(null); return true; }
+      if (activeChannel) { setActiveChannel(null); setChannelMessages([]); return true; }
+      if (activeServer) { setActiveServer(null); setChannels([]); setChannelCategories([]); return true; }
+      if (activeGroup || selFriend || showContacts) { setActiveGroup(null); setSelFriend(null); setShowContacts(false); setGroupMessages([]); if (isMobile) setSidebarView('list'); return true; }
+      if (isMobile && sidebarView === 'chat') { setSidebarView('list'); return true; }
+      return false;
+    };
+    return () => { delete window.chataaeeBack; };
+  }, [showSearchModal, showMembersPanel, extraPanel, attachOpen, activeRoom, activeChannel, activeServer, activeGroup, selFriend, showContacts, isMobile, sidebarView]);
+
   if(auth && isAdmin) return <Suspense fallback={null}><div style={{ height:'100dvh', width:'100vw', background:C.bodyBg, fontFamily:'"Segoe UI Variable", "Segoe UI", system-ui, -apple-system, BlinkMacSystemFont, sans-serif', overflow:'hidden' }}><AdminPanel user={user} onLogout={doLogout} /></div></Suspense>;
 
   if(!auth) {
@@ -1199,7 +1233,18 @@ function App() {
     if (!msg?.id || downloadingId) return;
     setDownloadingId(msg.id);
     try {
-      await chatService.downloadFile(msg.id, msg.nome_arquivo);
+      if (isEcosystemChat && msg.conteudo?.startsWith('data:')) {
+        const dataUrl = msg.conteudo;
+        const mime = dataUrl.slice(5, dataUrl.indexOf(';')) || 'application/octet-stream';
+        const name = msg.nome_arquivo || 'ficheiro';
+        if (window.chataaeeNative?.download) {
+          await window.chataaeeNative.download({ arquivo_base64: dataUrl, nome: name, mime_type: mime });
+        } else {
+          const link = document.createElement('a'); link.href = dataUrl; link.download = name; document.body.appendChild(link); link.click(); link.remove();
+        }
+      } else {
+        await chatService.downloadFile(msg.id, msg.nome_arquivo);
+      }
     } catch (error) {
       alert(error.response?.data?.erro || error.message || 'Erro ao baixar ficheiro');
     } finally {
@@ -1210,7 +1255,7 @@ function App() {
   const renderMedia = (msg) => {
     const safeContent = typeof msg.conteudo === 'string' ? msg.conteudo : '';
     const safeName = typeof msg.nome_arquivo === 'string' ? msg.nome_arquivo : 'Ficheiro';
-    const canDownload = !isEcosystemChat && !(msg.tipo === 'AUDIO' && (msg.is_recording || /^gravacao/i.test(safeName)));
+    const canDownload = !(msg.tipo === 'AUDIO' && (msg.is_recording || /^gravacao/i.test(safeName)));
     const downloadButton = canDownload ? (
       <button
         onClick={(event) => { event.stopPropagation(); downloadMedia(msg); }}
@@ -1279,300 +1324,132 @@ function App() {
         @media(max-width:767px){.app-sidebar{position:absolute!important;z-index:30;width:100%!important;height:100%}.app-chat{width:100%!important;position:absolute!important;z-index:25;height:100%}.app-serverbar{display:none!important}}
       `}</style>
 
-      {/* Main App Container - Discord-like glass */}
-      <div style={{ width:'100vw', height:'100dvh', overflow:'hidden', position:'relative', background:'transparent' }}>
+      <div className="ref-app-background" />
+      <div className={`ref-app-container ${isMobile && sidebarView === 'chat' ? 'sidebar-hidden' : ''}`}>
+        {showSidebar && <MorphSidebar
+          isMobile={isMobile}
+          user={user}
+          friends={friends}
+          requests={requests}
+          groups={groups}
+          activeGroup={activeGroup}
+          servers={servers}
+          activeServer={activeServer}
+          channels={channels}
+          channelCategories={channelCategories}
+          activeChannel={activeChannel}
+          channelPresence={channelPresence}
+          serverLookup={serverLookup}
+          onDismissServerLookup={() => setServerLookup(null)}
+          onJoinServerLookup={joinServerLookup}
+          showAiChat={showAiChat}
+          selFriend={selFriend}
+          showRequests={showRequests}
+          notificationsEnabled={notificationsEnabled}
+          apkAvailable={apkAvailable}
+          onOpenConversations={() => { setShowContacts(false); setSelFriend(null); setActiveGroup(null); setActiveChannel(null); setActiveRoom(null); setShowAiChat(false); setShowRequests(false); if(isMobile) setSidebarView('list'); }}
+          onAddFriend={() => setShowSearchModal(true)}
+          onOpenAi={openAiChat}
+          onOpenContacts={selectContacts}
+          onSelectFriend={selectFriend}
+          onSelectGroup={selectGroup}
+          onCreateGroup={createGroup}
+          onSearchEcosystem={searchEcosystem}
+          onSelectServer={selectServer}
+          onCreateServer={createServer}
+          onJoinServer={joinServer}
+          onSelectChannel={selectChannel}
+          onToggleRequests={() => setShowRequests(!showRequests)}
+          onAcceptRequest={acceptReq}
+          onRejectRequest={rejectReq}
+          onToggleNotifications={toggleNotifications}
+          onLogout={doLogout}
+          onApkDownload={() => {
+            if (!apkAvailable) { setToast({ text: 'O APK ainda esta em preparacao. Instale o SDK Android para concluir o build.', type: 'info' }); setTimeout(() => setToast(null), 5000); return; }
+            const link = document.createElement('a'); link.href = '/downloads/ChatAAEE.apk'; link.download = 'ChatAAEE.apk'; document.body.appendChild(link); link.click(); link.remove();
+          }}
+          onExpandedChange={setSidebarExpanded}
+        />}
 
-        {/* No server bar - removed */}
-
-        {/* Morphing glass sidebar */}
-        {showSidebar && (
-          <div style={{ position:isMobile ? 'relative' : 'absolute', left:0, top:0, bottom:0, zIndex:60, width:isMobile ? '100%' : 'auto' }}>
-          <MorphSidebar
-            isMobile={isMobile}
-            user={user}
-            friends={friends}
-            requests={requests}
-            groups={groups}
-            activeGroup={activeGroup}
-            servers={servers}
-            activeServer={activeServer}
-            channels={channels}
-            channelCategories={channelCategories}
-            activeChannel={activeChannel}
-            channelPresence={channelPresence}
-            serverLookup={serverLookup}
-            onDismissServerLookup={() => setServerLookup(null)}
-            onJoinServerLookup={joinServerLookup}
-            showAiChat={showAiChat}
-            selFriend={selFriend}
-            showRequests={showRequests}
-            notificationsEnabled={notificationsEnabled}
-            apkAvailable={apkAvailable}
-            onOpenConversations={() => { setShowContacts(false); setSelFriend(null); setActiveGroup(null); setActiveChannel(null); setActiveRoom(null); setShowAiChat(false); setShowRequests(false); if(isMobile) setSidebarView('list'); }}
-            onAddFriend={() => setShowSearchModal(true)}
-            onOpenAi={openAiChat}
-            onOpenContacts={selectContacts}
-            onSelectFriend={selectFriend}
-            onSelectGroup={selectGroup}
-            onCreateGroup={createGroup}
-            onSearchEcosystem={searchEcosystem}
-            onSelectServer={selectServer}
-            onCreateServer={createServer}
-            onJoinServer={joinServer}
-            onSelectChannel={selectChannel}
-            onToggleRequests={() => setShowRequests(!showRequests)}
-            onAcceptRequest={acceptReq}
-            onRejectRequest={rejectReq}
-            onToggleNotifications={toggleNotifications}
-            onLogout={doLogout}
-            onApkDownload={() => {
-              if (!apkAvailable) {
-                setToast({ text: 'O APK ainda esta em preparacao. Instale o SDK Android para concluir o build.', type: 'info' });
-                setTimeout(() => setToast(null), 5000);
-                return;
-              }
-              const link = document.createElement('a');
-              link.href = '/downloads/ChatAAEE.apk';
-              link.download = 'ChatAAEE.apk';
-              document.body.appendChild(link);
-              link.click();
-              link.remove();
-            }}
-            onExpandedChange={setSidebarExpanded}
-          />
-          </div>
-        )}
-
-        {/* Chat area */}
-        {showChat && (
-          <div className="app-chat liquid-chat" style={{ position:'absolute', inset:0, width:'100%', height:'100%', display:'flex', flexDirection:'column', background:C.bodyBg, color:C.text, minWidth:0, borderRadius:0, overflow:'hidden', border:'none', boxShadow:'none', backdropFilter:'blur(18px) saturate(135%)', WebkitBackdropFilter:'blur(18px) saturate(135%)', zIndex:10 }}>
-            {(selFriend || showAiChat || activeGroup || activeChannel || activeServer || showContacts) ? (
-              <>
-                {/* Chat header */}
-                <div className="chat-header" style={{ height:48, padding:`0 16px 0 ${isMobile ? 16 : (sidebarExpanded ? 312 : 96)}px`, borderBottom:'1px solid '+C.glassBorder, display:'flex', alignItems:'center', gap:12, background:C.glass, backdropFilter:'blur(18px)', WebkitBackdropFilter:'blur(18px)', flexShrink:0 }}>
-                  {isMobile && <button onClick={() => setSidebarView('list')} style={{ background:'none', border:'none', padding:4, color:C.accent, display:'flex' }}><I.Back /></button>}
-                  <Avatar name={showContacts ? 'Contactos' : showAiChat ? 'AI' : activeGroup ? activeGroup.name : activeChannel ? activeChannel.name : activeServer ? activeServer.name : selFriend?.username} isAI={showAiChat} online={selFriend?.online} size={36} />
-                  <div style={{ flex:1 }}>
-                    <div style={{ fontWeight:600, fontSize:15, color:C.text }}>{activeName}</div>
-                    <div style={{ fontSize:11, color: (activeGroup || activeChannel) ? C.textMuted : (showAiChat ? C.green : (selFriend?.online ? C.green : C.textMuted)) }}>
-                      {showContacts ? 'Contactos registados' : activeGroup ? `${activeGroup.participant_count} membros` : activeChannel ? activeServer?.name : activeServer ? 'Servidor' : (showAiChat ? 'Online' : (selFriend?.online ? 'Online' : 'Offline'))}
-                    </div>
-                  </div>
-                  {!showAiChat && selFriend && (
-                    <div style={{ display:'flex', gap:4 }}>
-                      <button onClick={() => startCall('voice')} style={{ width:32, height:32, borderRadius:'50%', background:C.hover, border:'none', cursor:'pointer', color:C.green, display:'flex', alignItems:'center', justifyContent:'center', transition:'background 0.15s' }} title="Chamada de voz"><I.Phone /></button>
-                      <button onClick={() => startCall('video')} style={{ width:32, height:32, borderRadius:'50%', background:C.hover, border:'none', cursor:'pointer', color:C.accent, display:'flex', alignItems:'center', justifyContent:'center', transition:'background 0.15s' }} title="Chamada de video"><I.Video /></button>
-                      <div style={{ position:'relative', marginLeft:8 }}>
-                        <input type="text" placeholder="Buscar" style={{ width:140, padding:'6px 28px 6px 10px', background:C.inputBg, border:'1px solid '+C.glassBorder, borderRadius:6, fontSize:12, color:C.text, outline:'none', fontFamily:'"Segoe UI Variable", "Segoe UI", system-ui, sans-serif' }} />
-                        <span style={{ position:'absolute', right:8, top:'50%', transform:'translateY(-50%)', color:C.textMuted, display:'flex' }}><I.Search /></span>
-                      </div>
-                      <button style={{ width:32, height:32, borderRadius:'50%', background:'transparent', border:'none', cursor:'pointer', color:C.textSecondary, display:'flex', alignItems:'center', justifyContent:'center', transition:'background 0.15s' }}><I.More /></button>
-                    </div>
-                  )}
-                  {activeGroup && <div style={{ display:'flex', gap:4 }}><button onClick={() => startRoomCall(`group:${activeGroup.id}`, 'voice', activeGroup.name)} title="Chamada de voz do grupo" style={{ width:32, height:32, borderRadius:'50%', background:C.hover, border:'none', color:C.text, cursor:'pointer', display:'grid', placeItems:'center' }}><I.Phone/></button><button onClick={() => startRoomCall(`group:${activeGroup.id}`, 'video', activeGroup.name)} title="Video chamada do grupo" style={{ width:32, height:32, borderRadius:'50%', background:C.hover, border:'none', color:C.text, cursor:'pointer', display:'grid', placeItems:'center' }}><I.Video/></button></div>}
-                  {activeGroup && <GroupSettings group={activeGroup} friends={friends} onAddMember={addGroupMember} onRemoveMember={removeGroupMember} onPromote={promoteGroupAdmin} onDemote={demoteGroupAdmin} onLeave={leaveGroup} onGroupUpdate={setActiveGroup} />}
-                  {activeServer && <ServerSettings server={activeServer} friends={friends} onCreateChannel={createChannel} onAddMember={addServerMember} onRemoveMember={removeServerMember} onUpdateRole={updateServerMemberRole} onLeave={leaveServer} onServerUpdate={setActiveServer} onChannelsUpdate={loadChannels} />}
-                </div>
-
-                {isContactsView ? (
-                  <ContactsPanel onRequestFriend={requestContactFriend} />
-                ) : activeRoom && activeChannel ? (
-                  <RoomCall inline room={activeRoom.room} callType={activeRoom.callType} title={activeRoom.title} currentUser={user} onEndCall={() => setActiveRoom(null)} />
-                ) : isServerOverview ? (
-                  <div style={{ flex:1, display:'flex', flexDirection:'column', alignItems:'center', justifyContent:'center', padding:24, textAlign:'center' }}>
-                    <div style={{ width:72, height:72, borderRadius:22, background:C.inputBg, display:'grid', placeItems:'center', fontSize:30, marginBottom:14 }}>#</div>
-                    <strong style={{ fontSize:18 }}>{activeName}</strong>
-                    <div style={{ fontSize:12, color:C.textMuted, marginTop:6 }}>{activeServer.description || 'Servidor da comunidade'}</div>
-                    <div style={{ fontSize:11, color:C.textMuted, marginTop:10 }}>{channels.length} canais · use a engrenagem para gerir</div>
-                  </div>
-                ) : (<>
-                {/* Messages */}
-                <div className="messages-pane" style={{ flex:1, overflowY:'auto', padding:isMobile ? '12px 16px' : `12px 24px 12px ${sidebarExpanded ? 312 : 96}px`, display:'flex', flexDirection:'column', gap:2, background:C.bodyBg }}>
-                  <div style={{ textAlign:'center', padding:'16px 0' }}>
-                    <div style={{ fontSize:11, color:C.textMuted }}>{todayMZ}</div>
-                  </div>
-
-                  {activeMessages.map((msg, idx) => {
-                    const isOwn = showAiChat ? msg.role === 'user' : msg.remetente === user?.username;
-                    const prev = activeMessages[idx-1];
-                    const next = activeMessages[idx+1];
-                    const isFirst = !prev || (prev.remetente || prev.role) !== (msg.remetente || msg.role);
-                    const isLast = !next || (next.remetente || next.role) !== (msg.remetente || msg.role);
-                    const isMedia = ['IMAGEM','AUDIO','VIDEO','ARQUIVO'].includes(msg.tipo);
-                    const senderName = showAiChat ? (msg.role === 'user' ? user?.username : 'Thunderbold AI') : msg.remetente;
-
-                    return (
-                      <div key={msg.id} className="msg-row" style={{ display:'flex', flexDirection:'row-reverse', gap:12, padding:'4px 8px', borderRadius:8, animation:'fadeUp 0.15s ease', justifyContent: isOwn ? 'flex-end' : 'flex-start' }}>
-                        {isOwn ? (
-                          isFirst ? (
-                            <Avatar name={senderName} size={40} />
-                          ) : (
-                            <div style={{ width:40, flexShrink:0 }} />
-                          )
-                        ) : null}
-                        <div style={{ flex:1, minWidth:0, display:'flex', flexDirection:'column', alignItems: isOwn ? 'flex-end' : 'flex-start' }}>
-                          {isFirst && (
-                            <div style={{ display:'flex', alignItems:'baseline', gap:8, marginBottom:2 }}>
-                              <span style={{ fontWeight:600, fontSize:14, color:C.text }}>{senderName}</span>
-                              <span style={{ fontSize:11, color:C.textMuted }}>Hoje às {ft(msg.enviada_em)}</span>
-                            </div>
-                          )}
-                          {isMedia ? (
-                            <div style={{ marginTop:2 }}>{renderMedia(msg)}</div>
-                          ) : (
-                            <div style={{ fontSize:14, lineHeight:1.5, color:isOwn ? '#ffffff' : C.text, wordBreak:'break-word', whiteSpace:'pre-wrap', background: isOwn ? C.msgSent : C.msgReceived, border:'1px solid '+C.glassBorderLight, padding:'9px 15px', borderRadius: isOwn ? '16px 16px 4px 16px' : '16px 16px 16px 4px', maxWidth:'70%', boxShadow:isOwn ? '0 8px 24px rgba(0,0,0,0.18)' : 'none' }}>
-                              {showAiChat ? (msg.content || '') : (msg.conteudo || '')}
-                            </div>
-                          )}
-                          {isLast && isOwn && !showAiChat && (
-                            <div style={{ display:'flex', alignItems:'center', gap:3, marginTop:2 }}>
-                              <I.DoubleCheck />
-                            </div>
-                          )}
-                        </div>
-                        {!isOwn ? (
-                          isFirst ? (
-                            <Avatar name={senderName} size={40} />
-                          ) : (
-                            <div style={{ width:40, flexShrink:0 }} />
-                          )
-                        ) : null}
-                      </div>
-                    );
-                  })}
-
-                  {/* Call message */}
-                  {activeCall && !showAiChat && (
-                    <div className="msg-row" style={{ display:'flex', gap:12, padding:'4px 8px', borderRadius:8 }}>
-                      <div style={{ width:40 }} />
-                      <div style={{ flex:1 }}>
-                        <div style={{ display:'flex', alignItems:'center', gap:8, marginTop:4 }}>
-                          <svg width="20" height="20" viewBox="0 0 24 24" fill={C.green}><path d="M20.01 15.38c-1.23 0-2.42-.2-3.53-.56a.977.977 0 0 0-1.01.24l-1.57 1.97c-2.83-1.35-5.48-3.9-6.89-6.83l1.95-1.66c.27-.28.35-.67.24-1.02-.37-1.11-.56-2.3-.56-3.53 0-.54-.45-.99-.99-.99H4.19C3.65 3 3 3.24 3 3.99 3 13.28 10.73 21 20.01 21c.71 0 .99-.63.99-1.18v-3.45c0-.54-.45-.99-.99-.99z"/></svg>
-                          <div>
-                            <div style={{ fontWeight:600, fontSize:14, color:C.text }}>Chamada de {activeCall.type === 'video' ? 'video' : 'voz'}</div>
-                            <div style={{ fontSize:12, color:C.textMuted }}>A estabelecer ligacao...</div>
-                          </div>
-                        </div>
-                      </div>
-                    </div>
-                  )}
-
-                  {aiLoading && (
-                    <div style={{ display:'flex', flexDirection:'row-reverse', alignItems:'flex-end', gap:10, animation:'fadeUp 0.15s ease', padding:'4px 8px' }}>
-                      <div style={{ width:40, flexShrink:0 }} />
-                      <div style={{ display:'flex', gap:4, alignItems:'center', padding:'8px 12px' }}>
-                        <div style={{ width:6, height:6, borderRadius:'50%', background:C.accent, animation:'typing 1s infinite 0s' }} />
-                        <div style={{ width:6, height:6, borderRadius:'50%', background:C.accent, animation:'typing 1s infinite 0.2s' }} />
-                        <div style={{ width:6, height:6, borderRadius:'50%', background:C.accent, animation:'typing 1s infinite 0.4s' }} />
-                      </div>
-                    </div>
-                  )}
-                  <div ref={msgEndRef} />
-                </div>
-
-                {/* Message Input */}
-                <div className="composer-area" style={{ padding:`0 16px 8px ${isMobile ? 16 : (sidebarExpanded ? 312 : 96)}px`, borderTop:'1px solid '+C.glassBorder, background:C.glass, backdropFilter:'blur(18px)', WebkitBackdropFilter:'blur(18px)', flexShrink:0 }}>
-                  {uploading && (
-                    <div style={{ display:'flex', alignItems:'center', justifyContent:'center', gap:8, padding:'4px 0', fontSize:12, color:C.accent, fontWeight:500 }}>
-                      <div style={{ width:16, height:16, borderRadius:'50%', border:`2px solid ${C.accent}`, borderTopColor:'transparent', animation:'spin 1s linear infinite' }} />
-                      Enviando ficheiro...
-                    </div>
-                  )}
-                  {recording && (
-                    <div style={{ display:'flex', alignItems:'center', justifyContent:'center', gap:8, padding:'4px 0', fontSize:12, color:C.danger, fontWeight:600, animation:'fadeUp 0.15s ease' }}>
-                      <span style={{ width:8, height:8, borderRadius:'50%', background:C.danger, animation:'pulse 1s infinite' }} />
-                      Gravando... {Math.floor(recordTime/60)}:{String(recordTime%60).padStart(2,'0')}
-                      <button onClick={stopRecording} style={{ padding:'3px 10px', background:C.danger, color:'#fff', border:'none', borderRadius:6, cursor:'pointer', fontSize:11, fontWeight:600, fontFamily:'"Segoe UI Variable", "Segoe UI", system-ui, sans-serif' }}>Parar</button>
-                    </div>
-                  )}
-                  <div className="composer-shell" style={{ display:'flex', alignItems:'center', gap:8, background:C.inputBg, borderRadius:8, padding:'4px 12px', border:'1px solid '+C.glassBorder }}>
-                    <input type="file" id="fi" accept="image/*" style={{ display:'none' }} onChange={e => { handleFileUpload(e.target.files[0], 'IMAGEM'); e.target.value=''; }} />
-                    <input type="file" id="fv" accept="video/*" style={{ display:'none' }} onChange={e => { handleFileUpload(e.target.files[0], 'VIDEO'); e.target.value=''; }} />
-                    <input type="file" id="fa" accept="audio/*" style={{ display:'none' }} onChange={e => { handleFileUpload(e.target.files[0], 'AUDIO'); e.target.value=''; }} />
-                    <input type="file" id="fd" accept=".pdf,.doc,.docx,.txt,.xls,.xlsx,.ppt,.pptx,.zip,.rar" style={{ display:'none' }} onChange={e => { handleFileUpload(e.target.files[0], 'ARQUIVO'); e.target.value=''; }} />
-
-                    {!isEcosystemChat && <button onClick={() => { setAttachOpen(!attachOpen); setExtraPanel(null); }} style={{ width:32, height:32, borderRadius:'50%', background:'transparent', border:'none', cursor:'pointer', color:C.textMuted, display:'flex', alignItems:'center', justifyContent:'center', transition:'color 0.15s' }} onMouseEnter={e => e.currentTarget.style.color = C.text} onMouseLeave={e => e.currentTarget.style.color = C.textMuted}>
-                      <I.Attach />
-                    </button>}
-
-                    <div style={{ flex:1, position:'relative' }} ref={attachRef}>
-                      <input ref={inputRef} value={showAiChat ? aiInput : newMsg}
-                        onChange={e => showAiChat ? setAiInput(e.target.value) : setNewMsg(e.target.value)}
-                        onKeyDown={e => { if(e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); (showAiChat ? sendToAI : () => sendMsg()); } }}
-                        placeholder={`Mensagem @${activeName}`}
-                        style={{ width:'100%', border:'none', background:'transparent', fontSize:14, outline:'none', color:C.text, fontFamily:'"Segoe UI Variable", "Segoe UI", system-ui, sans-serif', padding:'8px 0' }} />
-                      {attachOpen && !showAiChat && !isEcosystemChat && (
-                        <div className="glass-panel" style={{ position:'absolute', bottom:48, left:0, background:C.glass, borderRadius:12, boxShadow:'0 4px 20px rgba(0,0,0,0.12)', border:'1px solid '+C.glassBorder, overflow:'hidden', zIndex:10, minWidth:180, animation:'fadeUp 0.15s ease' }}>
-                          <button onClick={() => document.getElementById('fi').click()} style={{ display:'flex', alignItems:'center', gap:10, width:'100%', padding:'10px 14px', background:'transparent', border:'none', color:C.text, cursor:'pointer', fontSize:13, fontFamily:'"Segoe UI Variable", "Segoe UI", system-ui, sans-serif', transition:'background 0.15s' }} onMouseEnter={e => e.currentTarget.style.background = C.hover} onMouseLeave={e => e.currentTarget.style.background = 'transparent'}><I.Image /> Foto</button>
-                          <button onClick={() => document.getElementById('fv').click()} style={{ display:'flex', alignItems:'center', gap:10, width:'100%', padding:'10px 14px', background:'transparent', border:'none', color:C.text, cursor:'pointer', fontSize:13, fontFamily:'"Segoe UI Variable", "Segoe UI", system-ui, sans-serif', transition:'background 0.15s' }} onMouseEnter={e => e.currentTarget.style.background = C.hover} onMouseLeave={e => e.currentTarget.style.background = 'transparent'}><I.Video /> Video</button>
-                          <button onClick={() => document.getElementById('fa').click()} style={{ display:'flex', alignItems:'center', gap:10, width:'100%', padding:'10px 14px', background:'transparent', border:'none', color:C.text, cursor:'pointer', fontSize:13, fontFamily:'"Segoe UI Variable", "Segoe UI", system-ui, sans-serif', transition:'background 0.15s' }} onMouseEnter={e => e.currentTarget.style.background = C.hover} onMouseLeave={e => e.currentTarget.style.background = 'transparent'}><I.Mic /> Audio</button>
-                          <button onClick={() => { document.getElementById('fd').click(); setAttachOpen(false); }} style={{ display:'flex', alignItems:'center', gap:10, width:'100%', padding:'10px 14px', background:'transparent', border:'none', color:C.text, cursor:'pointer', fontSize:13, fontFamily:'"Segoe UI Variable", "Segoe UI", system-ui, sans-serif', borderTop:'1px solid '+C.glassBorder, transition:'background 0.15s' }} onMouseEnter={e => e.currentTarget.style.background = C.hover} onMouseLeave={e => e.currentTarget.style.background = 'transparent'}><I.File /> Documento</button>
-                        </div>
-                      )}
-                    </div>
-
-                    <div style={{ position:'relative', display:'flex', gap:2 }}>
-                      <button onClick={() => setExtraPanel(extraPanel === 'gift' ? null : 'gift')} style={{ width:32, height:32, borderRadius:'50%', background:'transparent', border:'none', cursor:'pointer', color:C.textMuted, display:'flex', alignItems:'center', justifyContent:'center', transition:'color 0.15s' }} onMouseEnter={e => e.currentTarget.style.color = C.text} onMouseLeave={e => e.currentTarget.style.color = C.textMuted} title="Presente"><I.Gift /></button>
-                      <button onClick={() => setExtraPanel(extraPanel === 'sticker' ? null : 'sticker')} style={{ width:32, height:32, borderRadius:'50%', background:'transparent', border:'none', cursor:'pointer', color:C.textMuted, display:'flex', alignItems:'center', justifyContent:'center', transition:'color 0.15s' }} onMouseEnter={e => e.currentTarget.style.color = C.text} onMouseLeave={e => e.currentTarget.style.color = C.textMuted} title="Sticker"><I.Sticker /></button>
-                      {!isEcosystemChat && <button onClick={() => setExtraPanel(extraPanel === 'gif' ? null : 'gif')} style={{ width:32, height:32, borderRadius:'50%', background:'transparent', border:'none', cursor:'pointer', color:C.textMuted, display:'flex', alignItems:'center', justifyContent:'center', transition:'color 0.15s' }} onMouseEnter={e => e.currentTarget.style.color = C.text} onMouseLeave={e => e.currentTarget.style.color = C.textMuted} title="GIF"><I.Gif /></button>}
-                      <button onClick={() => setExtraPanel(extraPanel === 'emoji' ? null : 'emoji')} style={{ width:32, height:32, borderRadius:'50%', background:'transparent', border:'none', cursor:'pointer', color:C.textMuted, display:'flex', alignItems:'center', justifyContent:'center', transition:'color 0.15s' }} onMouseEnter={e => e.currentTarget.style.color = C.text} onMouseLeave={e => e.currentTarget.style.color = C.textMuted} title="Emoji"><I.Smile /></button>
-
-                      {extraPanel && !showAiChat && (
-                        <div className="glass-panel" style={{ position:'absolute', bottom:42, right:0, width:280, maxHeight:300, overflowY:'auto', background:C.glass, borderRadius:14, boxShadow:'0 12px 40px rgba(15,23,42,0.22)', border:'1px solid '+C.glassBorder, padding:12, zIndex:30 }}>
-                          <div style={{ display:'flex', alignItems:'center', justifyContent:'space-between', marginBottom:10 }}>
-                            <strong style={{ fontSize:13, color:C.text }}>{extraPanel === 'emoji' ? 'Emojis' : extraPanel === 'sticker' ? 'Stickers' : extraPanel === 'gif' ? 'GIFs' : 'Presentes'}</strong>
-                            <button onClick={() => setExtraPanel(null)} style={{ border:'none', background:'transparent', cursor:'pointer', color:C.textMuted, fontSize:16 }}>✕</button>
-                          </div>
-                          {extraPanel === 'emoji' && (
-                            <div style={{ display:'grid', gridTemplateColumns:'repeat(6, 1fr)', gap:4 }}>
-                              {EMOJI_LIST.map(emoji => <button key={emoji} onClick={() => insertText(emoji)} style={{ height:34, border:'none', background:'transparent', fontSize:20, cursor:'pointer', borderRadius:8 }}>{emoji}</button>)}
-                            </div>
-                          )}
-                          {extraPanel === 'sticker' && (
-                            <div style={{ display:'grid', gridTemplateColumns:'repeat(4, 1fr)', gap:6 }}>
-                              {STICKER_LIST.map(sticker => <button key={sticker} onClick={() => sendExtraText(sticker)} style={{ height:48, border:'none', background:C.inputBg, fontSize:28, cursor:'pointer', borderRadius:10 }}>{sticker}</button>)}
-                            </div>
-                          )}
-                          {extraPanel === 'gif' && (
-                            <div style={{ display:'grid', gridTemplateColumns:'repeat(3, 1fr)', gap:6 }}>
-                              {GIF_LIST.map(gif => <button key={gif.name} onClick={() => sendGif(gif)} style={{ border:'none', background:'#08090b', padding:0, borderRadius:10, overflow:'hidden', cursor:'pointer' }}><img src={gif.src} alt={gif.name} style={{ width:'100%', display:'block' }} /></button>)}
-                            </div>
-                          )}
-                          {extraPanel === 'gift' && (
-                            <div style={{ display:'grid', gridTemplateColumns:'repeat(3, 1fr)', gap:6 }}>
-                              {GIFT_LIST.map(gift => <button key={gift.name} onClick={() => sendExtraText(`${gift.emoji} ${gift.name}`)} style={{ border:'none', background:C.inputBg, borderRadius:10, padding:'10px 4px', cursor:'pointer', color:C.text, fontSize:11 }}><div style={{ fontSize:26 }}>{gift.emoji}</div>{gift.name}</button>)}
-                            </div>
-                          )}
-                        </div>
-                      )}
-                    </div>
-
-                    {activeGroup ? (
-                      newMsg.trim() ? <button onClick={() => sendMsg()} style={{ width:36, height:36, borderRadius:'50%', background:C.accent, border:'none', color:'#ffffff', display:'flex', alignItems:'center', justifyContent:'center', cursor:'pointer', flexShrink:0 }}><I.Send /></button> : <button onClick={toggleRecording} style={{ width:36, height:36, borderRadius:'50%', background: recording ? C.danger : 'transparent', border:'none', color: recording ? '#fff' : C.textMuted, display:'flex', alignItems:'center', justifyContent:'center', cursor:'pointer', flexShrink:0 }}><I.Mic /></button>
-                    ) : isEcosystemChat ? (
-                      <button onClick={() => sendMsg()} disabled={!newMsg.trim()} style={{ width:36, height:36, borderRadius:'50%', background: newMsg.trim() ? C.accent : C.hoverBright, border:'none', color:'#ffffff', display:'flex', alignItems:'center', justifyContent:'center', cursor: newMsg.trim() ? 'pointer' : 'default', flexShrink:0, opacity: newMsg.trim() ? 1 : 0.55 }}><I.Send /></button>
-                    ) : showAiChat ? (
-                      <button onClick={sendToAI} disabled={(!aiInput.trim()) || aiLoading}
-                        style={{ width:36, height:36, borderRadius:'50%', background: aiInput.trim() && !aiLoading ? C.accent : C.hoverBright, border:'none', color:'#08090b', display:'flex', alignItems:'center', justifyContent:'center', cursor: aiInput.trim() ? 'pointer' : 'default', flexShrink:0, transition:'background 0.2s' }}>
-                        {aiLoading ? <div style={{ width:18, height:18, borderRadius:'50%', border:'2px solid #fff', borderTopColor:'transparent', animation:'spin 1s linear infinite' }} /> : <I.Send />}
-                      </button>
-                    ) : newMsg.trim() ? (
-                      <button onClick={() => sendMsg()} style={{ width:36, height:36, borderRadius:'50%', background:C.accent, border:'none', color:'#ffffff', display:'flex', alignItems:'center', justifyContent:'center', cursor:'pointer', flexShrink:0, boxShadow:'0 2px 8px rgba(255,255,255,0.14)' }}><I.Send /></button>
-                    ) : (
-                      <button onClick={toggleRecording} style={{ width:36, height:36, borderRadius:'50%', background: recording ? C.danger : 'transparent', border:'none', color: recording ? '#fff' : C.textMuted, display:'flex', alignItems:'center', justifyContent:'center', cursor:'pointer', flexShrink:0, transition:'all 0.2s' }}><I.Mic /></button>
-                    )}
-                  </div>
-                </div>
-                </>)}
-              </>
-            ) : (
-              /* Empty state */
-              <div style={{ flex:1, display:'flex', flexDirection:'column', alignItems:'center', justifyContent:'center' }}>
-                <p style={{ fontSize:14, color:C.textMuted, textAlign:'center', maxWidth:360, lineHeight:1.5 }}>Envie mensagens, ficheiros, fotos e videos de forma segura e criptografada.</p>
+        {showChat && <main className="ref-main-content">
+          {(selFriend || showAiChat || activeGroup || activeChannel || activeServer || showContacts) ? <>
+            <header className="ref-main-header">
+              <div className="ref-main-header-left">
+                {isMobile && <button type="button" className="ref-main-header-btn" onClick={() => setSidebarView('list')} aria-label="Voltar ao menu"><I.Back /></button>}
+                <div className="ref-main-avatar">{showContacts ? 'C' : showAiChat ? 'A' : activeGroup ? 'G' : activeChannel || activeServer ? '#' : selFriend?.username?.charAt(0).toUpperCase()}</div>
+                <div className="ref-main-title"><h2>{activeName}</h2><div className="ref-main-subtitle">{showContacts ? 'Contactos registados' : activeGroup ? `${activeGroup.participant_count} membros · ${activeGroup.group_type || 'normal'}` : activeChannel ? `${activeServer?.name || 'Servidor'} · ${activeChannel.kind || 'text'}` : activeServer ? `${activeServer.member_count || 0} membros · servidor` : selFriend?.online ? 'Online · canal seguro' : 'Offline · canal seguro'}</div></div>
+                {(activeChannel || activeServer) && !activeGroup && <><span className="ref-header-divider"/><span className="ref-topic">{activeChannel?.description || activeServer?.description || 'Comunidade ChatAAEE'}</span></>}
               </div>
-            )}
-          </div>
-        )}
+              <div className="ref-main-header-right">
+                {!showAiChat && selFriend && <><button type="button" className="ref-main-header-btn" title="Chamada de voz" onClick={() => startCall('voice')}><I.Phone /></button><button type="button" className="ref-main-header-btn" title="Chamada de video" onClick={() => startCall('video')}><I.Video /></button></>}
+                {activeGroup && <><button type="button" className="ref-main-header-btn" title="Chamada de voz do grupo" onClick={() => startRoomCall(`group:${activeGroup.id}`, 'voice', activeGroup.name)}><I.Phone /></button><button type="button" className="ref-main-header-btn" title="Video chamada do grupo" onClick={() => startRoomCall(`group:${activeGroup.id}`, 'video', activeGroup.name)}><I.Video /></button></>}
+                {(activeGroup || activeServer) && <button type="button" className={`ref-main-header-btn ${showMembersPanel ? 'active' : ''}`} title="Membros" onClick={() => setShowMembersPanel(value => !value)}><I.Users /></button>}
+                {activeGroup && <GroupSettings group={activeGroup} friends={friends} onAddMember={addGroupMember} onRemoveMember={removeGroupMember} onPromote={promoteGroupAdmin} onDemote={demoteGroupAdmin} onLeave={leaveGroup} onGroupUpdate={setActiveGroup} />}
+                {activeServer && <ServerSettings server={activeServer} friends={friends} onCreateChannel={createChannel} onAddMember={addServerMember} onRemoveMember={removeServerMember} onUpdateRole={updateServerMemberRole} onLeave={leaveServer} onServerUpdate={setActiveServer} onChannelsUpdate={loadChannels} />}
+              </div>
+            </header>
+
+            {isContactsView ? <ContactsPanel onRequestFriend={requestContactFriend} /> : activeRoom && activeChannel ? <RoomCall inline room={activeRoom.room} callType={activeRoom.callType} title={activeRoom.title} currentUser={user} onEndCall={() => setActiveRoom(null)} /> : isServerOverview ? <div className="ref-chat-area"><div className="ref-welcome-state"><div className="ref-welcome-icon">#</div><h2>Bem-vindo ao #{activeServer.name}</h2><p>{activeServer.description || 'Este e o inicio do servidor. Escolha um canal no painel de canais para comecar a conversa.'}</p><div className="ref-welcome-meta"><I.Users /> {channels.length} canais · use a engrenagem para gerir</div></div></div> : <>
+              <div className="ref-chat-area">
+                <div className="ref-date-separator">{todayMZ}</div>
+                {activeMessages.map((msg, idx) => {
+                  const prev = activeMessages[idx - 1];
+                  const next = activeMessages[idx + 1];
+                  const isFirst = !prev || (prev.remetente || prev.role) !== (msg.remetente || msg.role);
+                  const isMedia = ['IMAGEM', 'AUDIO', 'VIDEO', 'ARQUIVO'].includes(msg.tipo);
+                  const senderName = showAiChat ? (msg.role === 'user' ? user?.username : 'Thunderbolt AI') : msg.remetente;
+                  const messageText = showAiChat ? (msg.content || '') : (msg.conteudo || '');
+                  return <div className="ref-message" key={msg.id}>
+                    {isFirst ? <div className="ref-message-avatar">{senderName?.charAt(0).toUpperCase()}</div> : <div className="ref-message-spacer" />}
+                    <div className="ref-message-content">
+                      {isFirst && <div className="ref-message-header"><span className="ref-message-author">{senderName}</span><span className="ref-message-timestamp">Hoje às {ft(msg.enviada_em)}</span></div>}
+                      {msg.is_deleted ? <div className="ref-message-text ref-muted">Mensagem removida</div> : isMedia ? <div className="ref-message-media">{renderMedia(msg)}</div> : <div className="ref-message-text">{messageText}</div>}
+                      {(msg.is_pinned || msg.reply_to || msg.edited_at || msg.reactions?.length > 0) && <div className="ref-message-meta">{msg.is_pinned && <span>Fixada</span>}{msg.reply_to && <span>Resposta</span>}{msg.edited_at && <span>Editada</span>}{msg.reactions?.map((reaction, index) => <span key={`${reaction.emoji}-${index}`}>{reaction.emoji} {reaction.count}</span>)}</div>}
+                    </div>
+                  </div>;
+                })}
+                {activeCall && !showAiChat && <div className="ref-message"><div className="ref-message-spacer"/><div className="ref-message-content"><div className="ref-message-header"><span className="ref-message-author">Chamada de {activeCall.type === 'video' ? 'video' : 'voz'}</span></div><div className="ref-message-text ref-muted">A estabelecer ligacao...</div></div></div>}
+                {aiLoading && <div className="ref-message"><div className="ref-message-spacer"/><div className="ref-message-content"><div className="ref-message-text ref-muted">A escrever...</div></div></div>}
+                <div ref={msgEndRef} />
+              </div>
+
+              <div className="ref-composer">
+                {uploading && <div className="ref-muted" style={{ marginBottom: 8 }}>A enviar ficheiro...</div>}
+                {recording && <div className="ref-muted" style={{ marginBottom: 8, color: 'var(--accent-red)' }}>A gravar... {Math.floor(recordTime / 60)}:{String(recordTime % 60).padStart(2, '0')} <button type="button" className="ref-btn ref-btn-danger" style={{ padding: '4px 10px', marginLeft: 8 }} onClick={stopRecording}>Parar</button></div>}
+                <div className="ref-composer-wrapper">
+                  <input type="file" id="fi" accept="image/*" style={{ display: 'none' }} onChange={e => { handleFileUpload(e.target.files[0], 'IMAGEM'); e.target.value = ''; }} />
+                  <input type="file" id="fv" accept="video/*" style={{ display: 'none' }} onChange={e => { handleFileUpload(e.target.files[0], 'VIDEO'); e.target.value = ''; }} />
+                  <input type="file" id="fa" accept="audio/*" style={{ display: 'none' }} onChange={e => { handleFileUpload(e.target.files[0], 'AUDIO'); e.target.value = ''; }} />
+                  <input type="file" id="fd" accept=".pdf,.doc,.docx,.txt,.xls,.xlsx,.ppt,.pptx,.zip,.rar" style={{ display: 'none' }} onChange={e => { handleFileUpload(e.target.files[0], 'ARQUIVO'); e.target.value = ''; }} />
+                  {!showAiChat && <button type="button" className="ref-composer-btn" title="Anexar ficheiro" onClick={() => { setAttachOpen(!attachOpen); setExtraPanel(null); }}><I.Attach /></button>}
+                  <div style={{ flex: 1, position: 'relative', minWidth: 0 }}>
+                    <textarea ref={inputRef} rows="1" className="ref-composer-input" value={showAiChat ? aiInput : newMsg} onChange={e => { showAiChat ? setAiInput(e.target.value) : setNewMsg(e.target.value); e.target.style.height = 'auto'; e.target.style.height = `${Math.min(e.target.scrollHeight, 120)}px`; }} onKeyDown={e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); showAiChat ? sendToAI() : sendMsg(); } }} placeholder={`Mensagem em ${activeChannel?.name || activeGroup?.name || selFriend?.username || activeName}`} />
+                    {attachOpen && !showAiChat && <div className="ref-popover" style={{ top: 'auto', left: 0, right: 'auto', bottom: 48, width: 190, padding: 6 }}>
+                      <button type="button" className="ref-nav-action" onClick={() => document.getElementById('fi').click()}><I.Image size={16}/>Foto</button>
+                      <button type="button" className="ref-nav-action" onClick={() => document.getElementById('fv').click()}><I.Video size={16}/>Video</button>
+                      <button type="button" className="ref-nav-action" onClick={() => document.getElementById('fa').click()}><I.Mic size={16}/>Audio</button>
+                      <button type="button" className="ref-nav-action" onClick={() => { document.getElementById('fd').click(); setAttachOpen(false); }}><I.File size={16}/>Documento</button>
+                    </div>}
+                  </div>
+                  <button type="button" className="ref-composer-btn" title="Emoji" onClick={() => setExtraPanel(extraPanel === 'emoji' ? null : 'emoji')}><I.Smile /></button>
+                  {extraPanel === 'emoji' && <div className="ref-popover" style={{ top: 'auto', right: 0, bottom: 48, width: 280, padding: 12 }}><div style={{ display: 'grid', gridTemplateColumns: 'repeat(6,1fr)', gap: 4 }}>{EMOJI_LIST.map(emoji => <button key={emoji} type="button" onClick={() => insertText(emoji)} style={{ height: 34, border: 0, background: 'transparent', fontSize: 20, cursor: 'pointer', borderRadius: 8 }}>{emoji}</button>)}</div></div>}
+                  {activeGroup ? (newMsg.trim() ? <button type="button" className="ref-send-btn" onClick={() => sendMsg()} aria-label="Enviar"><I.Send /></button> : <button type="button" className="ref-composer-btn" onClick={toggleRecording} aria-label="Gravar audio"><I.Mic /></button>) : isEcosystemChat ? <button type="button" className="ref-send-btn" disabled={!newMsg.trim()} onClick={() => sendMsg()} aria-label="Enviar"><I.Send /></button> : showAiChat ? <button type="button" className="ref-send-btn" disabled={!aiInput.trim() || aiLoading} onClick={sendToAI} aria-label="Enviar"><I.Send /></button> : newMsg.trim() ? <button type="button" className="ref-send-btn" onClick={() => sendMsg()} aria-label="Enviar"><I.Send /></button> : <button type="button" className="ref-composer-btn" onClick={toggleRecording} aria-label="Gravar audio"><I.Mic /></button>}
+                </div>
+              </div>
+            </>}
+          </> : <div className="ref-chat-area"><div className="ref-welcome-state"><div className="ref-welcome-icon">C</div><h2>ChatAAEE</h2><p>Envie mensagens, ficheiros, fotos e videos de forma segura. Escolha uma conversa, grupo ou servidor para comecar.</p><div className="ref-welcome-meta">Pessoal · Social · Comunidade</div></div></div>}
+        </main>}
+
+        {showChat && showMembersPanel && (activeGroup || activeServer) && <MembersPanel
+          group={activeGroup}
+          server={activeServer}
+          onUpdateRole={updateServerMemberRole}
+          onRemoveMember={activeGroup ? removeGroupMember : removeServerMember}
+          onPromote={promoteGroupAdmin}
+          onDemote={demoteGroupAdmin}
+          onLeave={activeGroup ? leaveGroup : leaveServer}
+          onClose={() => setShowMembersPanel(false)}
+        />}
       </div>
 
       <UpdateBanner />
@@ -1587,37 +1464,37 @@ function App() {
 
       {/* Search modal */}
       {showSearchModal && (
-        <div style={{ position:'fixed', inset:0, background:'rgba(0,0,0,0.3)', zIndex:100, display:'flex', alignItems:'center', justifyContent:'center', padding:16 }} onClick={() => setShowSearchModal(false)}>
-          <div className="glass-panel" onClick={e => e.stopPropagation()} style={{ background:C.glass, width:'100%', maxWidth:400, borderRadius:16, padding:0, overflow:'hidden', animation:'fadeUp 0.2s ease', boxShadow:'0 10px 40px rgba(0,0,0,0.15)', border:'1px solid '+C.glassBorder }}>
-            <div style={{ padding:'16px 20px', borderBottom:'1px solid '+C.glassBorder, display:'flex', justifyContent:'space-between', alignItems:'center' }}>
-              <h3 style={{ margin:0, fontSize:16, fontWeight:600, color:C.text, fontFamily:'"Segoe UI Variable", "Segoe UI", system-ui, sans-serif' }}>Novo contato</h3>
-              <button onClick={() => setShowSearchModal(false)} style={{ background:'none', border:'none', cursor:'pointer', color:C.textMuted, padding:4 }}><I.X /></button>
+        <div className="ref-modal-overlay" onClick={() => setShowSearchModal(false)}>
+          <div className="ref-modal" onClick={e => e.stopPropagation()} style={{ width:'100%', maxWidth:400, padding:0, overflow:'hidden' }}>
+            <div style={{ padding:'16px 20px', borderBottom:'1px solid var(--border-subtle)', display:'flex', justifyContent:'space-between', alignItems:'center' }}>
+              <h3 style={{ margin:0, fontSize:16, fontWeight:600, color:'var(--text-primary)' }}>Novo contato</h3>
+              <button onClick={() => setShowSearchModal(false)} style={{ background:'none', border:'none', cursor:'pointer', color:'var(--text-tertiary)', padding:4 }}><I.X /></button>
             </div>
             <div style={{ padding:20 }}>
               <div style={{ display:'flex', gap:8 }}>
                 <input type="tel" placeholder="Numero de telefone" value={searchPhone} onChange={e => setSearchPhone(e.target.value)}
                   onKeyDown={e => { if(e.key === 'Enter') doSearch(); }}
-                  style={{ flex:1, padding:'10px 14px', borderRadius:10, border:'1px solid '+C.glassBorder, outline:'none', fontSize:14, color:C.text, background:C.inputBg, minWidth:0, fontFamily:'"Segoe UI Variable", "Segoe UI", system-ui, sans-serif' }} />
-                <button onClick={doSearch} style={{ padding:'0 16px', background:C.accent, color:'#ffffff', border:'none', borderRadius:10, cursor:'pointer', fontWeight:600, fontSize:13, fontFamily:'"Segoe UI Variable", "Segoe UI", system-ui, sans-serif' }}>Buscar</button>
+                  className="ref-form-control" style={{ flex:1, minWidth:0 }} />
+                <button type="button" className="ref-btn ref-btn-primary" onClick={doSearch}>Buscar</button>
               </div>
               {searchResult?.encontrado && (
-                <div style={{ marginTop:16, padding:16, borderRadius:12, background:C.inputBg, animation:'fadeUp 0.2s ease', border:'1px solid '+C.glassBorder }}>
+                <div style={{ marginTop:16, padding:16, borderRadius:12, background:'var(--bg-card)', border:'1px solid var(--border-subtle)' }}>
                   <div style={{ display:'flex', alignItems:'center', gap:12 }}>
                     <Avatar name={searchResult.usuario.username} size={42} />
                     <div style={{ flex:1 }}>
-                      <div style={{ fontWeight:600, fontSize:15, color:C.text }}>{searchResult.usuario.username}</div>
-                      <div style={{ fontSize:12, color:C.textMuted }}>{searchResult.usuario.telefone}</div>
+                      <div style={{ fontWeight:600, fontSize:15, color:'var(--text-primary)' }}>{searchResult.usuario.username}</div>
+                      <div style={{ fontSize:12, color:'var(--text-tertiary)' }}>{searchResult.usuario.telefone}</div>
                     </div>
                   </div>
                   <div style={{ marginTop:12 }}>
-                    {searchResult.is_amigo ? <div style={{ color:C.green, fontSize:13, fontWeight:500 }}>Ja e seu amigo</div> :
-                     searchResult.solicitacao_enviada ? <div style={{ color:C.textMuted, fontSize:13, fontWeight:500 }}>Solicitacao enviada</div> :
-                     <button onClick={sendFriendRequest} style={{ width:'100%', padding:10, background:C.accent, color:'#ffffff', border:'none', borderRadius:10, fontWeight:600, cursor:'pointer', fontSize:14, fontFamily:'"Segoe UI Variable", "Segoe UI", system-ui, sans-serif', boxShadow:'0 2px 8px rgba(255,255,255,0.14)' }}>Enviar solicitacao</button>}
+                    {searchResult.is_amigo ? <div style={{ color:'var(--accent-green)', fontSize:13, fontWeight:500 }}>Ja e seu amigo</div> :
+                     searchResult.solicitacao_enviada ? <div style={{ color:'var(--text-tertiary)', fontSize:13, fontWeight:500 }}>Solicitacao enviada</div> :
+                     <button type="button" className="ref-btn ref-btn-primary ref-full-btn" onClick={sendFriendRequest}>Enviar solicitacao</button>}
                   </div>
                 </div>
               )}
               {searchResult && !searchResult.encontrado && (
-                <div style={{ padding:20, textAlign:'center', color:C.textMuted, fontSize:13 }}>Usuario nao encontrado</div>
+                <div style={{ padding:20, textAlign:'center', color:'var(--text-tertiary)', fontSize:13 }}>Usuario nao encontrado</div>
               )}
             </div>
           </div>
