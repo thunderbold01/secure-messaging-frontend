@@ -33,6 +33,11 @@ function normalizeEcosystemMessage(message) {
     conteudo: media || ((message.content ?? message.conteudo) || ''),
     enviada_em: message.created_at || message.enviada_em,
     tipo: media ? 'AUDIO' : 'TEXTO',
+    reply_to: message.reply_to || null,
+    is_pinned: Boolean(message.is_pinned),
+    is_deleted: Boolean(message.is_deleted),
+    edited_at: message.edited_at || null,
+    reactions: message.reactions || [],
   };
 }
 
@@ -596,9 +601,10 @@ function App() {
     } catch (error) {}
   };
 
-  const createGroup = async (name, participants = []) => {
+  const createGroup = async (data, participants = []) => {
     try {
-      await ecosystemService.createGroup({ name, participants });
+      const payload = typeof data === 'string' ? { name: data, participants } : data;
+      await ecosystemService.createGroup(payload);
       await loadGroups();
       notifyCreated('Grupo criado com sucesso.');
       return true;
@@ -1339,7 +1345,7 @@ function App() {
 
         {/* Chat area */}
         {showChat && (
-          <div className="app-chat liquid-chat" style={{ position:'absolute', inset:isMobile ? 0 : 12, width:isMobile ? '100%' : 'auto', height:isMobile ? '100%' : 'auto', display:'flex', flexDirection:'column', background:C.bodyBg, color:C.text, minWidth:0, borderRadius:isMobile ? 0 : 28, overflow:'hidden', border:isMobile ? 'none' : '1px solid rgba(255,255,255,.62)', boxShadow:isMobile ? 'none' : 'inset 0 1px rgba(255,255,255,.9), inset 0 -1px rgba(8,9,11,.05), 0 30px 80px rgba(8,9,11,.16)', backdropFilter:'blur(18px) saturate(135%)', WebkitBackdropFilter:'blur(18px) saturate(135%)', zIndex:10 }}>
+          <div className="app-chat liquid-chat" style={{ position:'absolute', inset:0, width:'100%', height:'100%', display:'flex', flexDirection:'column', background:C.bodyBg, color:C.text, minWidth:0, borderRadius:0, overflow:'hidden', border:'none', boxShadow:'none', backdropFilter:'blur(18px) saturate(135%)', WebkitBackdropFilter:'blur(18px) saturate(135%)', zIndex:10 }}>
             {(selFriend || showAiChat || activeGroup || activeChannel || activeServer || showContacts) ? (
               <>
                 {/* Chat header */}
@@ -1364,7 +1370,7 @@ function App() {
                     </div>
                   )}
                   {activeGroup && <div style={{ display:'flex', gap:4 }}><button onClick={() => startRoomCall(`group:${activeGroup.id}`, 'voice', activeGroup.name)} title="Chamada de voz do grupo" style={{ width:32, height:32, borderRadius:'50%', background:C.hover, border:'none', color:C.text, cursor:'pointer', display:'grid', placeItems:'center' }}><I.Phone/></button><button onClick={() => startRoomCall(`group:${activeGroup.id}`, 'video', activeGroup.name)} title="Video chamada do grupo" style={{ width:32, height:32, borderRadius:'50%', background:C.hover, border:'none', color:C.text, cursor:'pointer', display:'grid', placeItems:'center' }}><I.Video/></button></div>}
-                  {activeGroup && <GroupSettings group={activeGroup} friends={friends} onAddMember={addGroupMember} onRemoveMember={removeGroupMember} onPromote={promoteGroupAdmin} onDemote={demoteGroupAdmin} onLeave={leaveGroup} />}
+                  {activeGroup && <GroupSettings group={activeGroup} friends={friends} onAddMember={addGroupMember} onRemoveMember={removeGroupMember} onPromote={promoteGroupAdmin} onDemote={demoteGroupAdmin} onLeave={leaveGroup} onGroupUpdate={setActiveGroup} />}
                   {activeServer && <ServerSettings server={activeServer} friends={friends} onCreateChannel={createChannel} onAddMember={addServerMember} onRemoveMember={removeServerMember} onUpdateRole={updateServerMemberRole} onLeave={leaveServer} onServerUpdate={setActiveServer} onChannelsUpdate={loadChannels} />}
                 </div>
 
