@@ -2,255 +2,97 @@
 <html lang="pt-BR">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-    <meta name="theme-color" content="#f4f4f5">
-    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <meta http-equiv="X-Content-Type-Options" content="nosniff">
     <meta http-equiv="Referrer-Policy" content="strict-origin-when-cross-origin">
     <title>CHATTING - Criar Conta</title>
-    <link rel="manifest" href="/manifest.json">
+    <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@300;400;500;600;700;800;900&display=swap" rel="stylesheet">
     <style>
-        :root {
-            --paper: #f5f5f5;
-            --ink: #08090b;
-            --muted: rgba(8,9,11,.56);
-            --line: rgba(8,9,11,.11);
-            --glass: rgba(255,255,255,.9);
-        }
-        * { margin: 0; padding: 0; box-sizing: border-box; }
-        body {
-            font-family: "Segoe UI Variable", "Segoe UI", system-ui, sans-serif;
-            min-height: 100vh;
-            display: grid;
-            grid-template-columns: minmax(320px, 1fr) minmax(420px, 1fr);
-            background: var(--paper);
-            color: var(--ink);
-            overflow-x: hidden;
-        }
-        .brand-panel {
-            position: relative;
-            display: flex;
-            flex-direction: column;
-            justify-content: space-between;
-            padding: clamp(28px, 5vw, 72px);
-            background:
-                linear-gradient(rgba(255,255,255,.74), rgba(255,255,255,.52)),
-                url('/backgrounds/geometric-glass.jpg?v=20261128') center / cover;
-            border-right: 1px solid rgba(8,9,11,.12);
-        }
-        .brand-mark { display: flex; align-items: center; gap: 12px; font-weight: 750; letter-spacing: -.03em; }
-        .brand-symbol { width: 34px; height: 34px; border-radius: 10px; background: var(--ink); color: var(--paper); display: grid; place-items: center; }
-        .brand-copy { max-width: 520px; }
-        .brand-copy h1 { font-size: clamp(52px, 7vw, 104px); line-height: .88; letter-spacing: -.075em; font-weight: 800; }
-        .brand-copy p { margin-top: 26px; max-width: 390px; color: rgba(8,9,11,.58); font-size: 15px; line-height: 1.7; }
-        .brand-footer { font-size: 11px; color: rgba(8,9,11,.42); letter-spacing: .02em; }
-        .form-panel { display: grid; place-items: center; padding: clamp(22px, 4vw, 56px); background: linear-gradient(135deg, rgba(244,244,245,.68), rgba(255,255,255,.44)), url('/backgrounds/geometric-glass.jpg') center / cover; }
-        .card {
-            width: min(100%, 440px);
-            padding: clamp(26px, 4vw, 42px);
-            border: 1px solid var(--line);
-            border-radius: 22px;
-            background: var(--glass);
-            backdrop-filter: blur(22px);
-            -webkit-backdrop-filter: blur(22px);
-            box-shadow: inset 0 1px rgba(255,255,255,.9), 0 30px 80px rgba(8,9,11,.08);
-            color: var(--ink);
-        }
-        .card h2 { font-size: 28px; letter-spacing: -.035em; font-weight: 720; }
-        .subtitle { margin: 8px 0 26px; color: var(--muted); font-size: 13px; line-height: 1.6; }
-        .input-wrap { position: relative; margin-bottom: 13px; }
-        .input-wrap input {
-            width: 100%;
-            padding: 14px 46px 14px 16px;
-            border: 1px solid var(--line);
-            border-radius: 12px;
-            background: #f7f7f8;
-            color: var(--ink);
-            font: inherit;
-            font-size: 14px;
-            outline: none;
-            transition: border-color .15s ease, background .15s ease, box-shadow .15s ease;
-        }
-        .input-wrap input::placeholder { color: rgba(8,9,11,.38); }
-        .input-wrap input:focus { border-color: rgba(8,9,11,.46); background: #ffffff; box-shadow: 0 0 0 3px rgba(8,9,11,.045); }
-        .input-wrap .icon { position: absolute; right: 15px; top: 50%; transform: translateY(-50%); color: rgba(8,9,11,.36); display: flex; pointer-events: none; }
-        .input-wrap input:focus ~ .icon { color: var(--ink); }
-        .password-strength { display: none; margin: -5px 0 12px; padding: 8px 12px; border-radius: 9px; font-size: 11px; border: 1px solid var(--line); background: rgba(255,255,255,.04); color: var(--muted); }
-        .password-strength.show { display: block; }
-        .strength-weak { border-color: rgba(8,9,11,.14); }
-        .strength-medium { border-color: rgba(8,9,11,.3); color: rgba(8,9,11,.72); }
-        .strength-strong { border-color: rgba(8,9,11,.58); color: var(--ink); }
-        .terms { color: var(--muted); font-size: 11px; line-height: 1.6; margin: 18px 0; }
-        .terms a { color: var(--ink); text-decoration: none; border-bottom: 1px solid rgba(8,9,11,.24); }
-        .btn {
-            width: 100%; padding: 14px 18px; border: none; border-radius: 12px;
-            background: var(--ink); color: var(--paper); font: inherit; font-size: 14px; font-weight: 720;
-            cursor: pointer; position: relative; overflow: hidden; transition: transform .15s ease, box-shadow .15s ease;
-        }
-        .btn:hover { transform: translateY(-1px); box-shadow: 0 12px 30px rgba(0,0,0,.24); }
-        .btn:active { transform: translateY(0) scale(.99); }
-        .btn.loading { pointer-events: none; }
-        .btn.loading span { opacity: 0; }
-        .btn.loading::after { content: ''; position: absolute; width: 18px; height: 18px; border: 2px solid rgba(255,255,255,.2); border-top-color: var(--paper); border-radius: 50%; animation: spin .7s linear infinite; left: 50%; top: 50%; margin: -9px; }
-        @keyframes spin { to { transform: rotate(360deg); } }
-        .error-box, .success-box, .access-notice { display: none; padding: 10px 12px; border-radius: 10px; font-size: 12px; line-height: 1.5; margin-bottom: 14px; border: 1px solid var(--line); background: rgba(255,255,255,.05); }
-        .error-box.show, .success-box.show, .access-notice.show { display: block; }
-        .error-box { border-color: rgba(237,66,69,.38); color: #ffb4b4; }
-        .success-box { border-color: rgba(8,9,11,.28); color: var(--ink); }
-        .access-notice { color: var(--muted); }
-        .switch-text { text-align: center; margin-top: 22px; color: var(--muted); font-size: 13px; }
-        .switch-text a { color: var(--ink); text-decoration: none; font-weight: 650; margin-left: 4px; }
-        .ripple-effect { position: absolute; border-radius: 50%; background: rgba(8,9,11,.16); transform: scale(0); animation: ripple .5s linear; pointer-events: none; }
-        @keyframes ripple { to { transform: scale(4); opacity: 0; } }
-        .success { position: fixed; inset: 0; background: var(--paper); color: var(--ink); display: flex; flex-direction: column; align-items: center; justify-content: center; opacity: 0; pointer-events: none; z-index: 1000; transition: opacity .3s ease; }
-        .success.on { opacity: 1; pointer-events: all; }
-        .success-check { width: 82px; height: 82px; border-radius: 50%; background: var(--ink); display: grid; place-items: center; margin-bottom: 18px; }
-        .success-check svg { width: 42px; height: 42px; fill: none; stroke: var(--paper); stroke-width: 4; stroke-linecap: round; stroke-linejoin: round; }
-        .success-msg { font-size: 19px; font-weight: 650; }
-        button:focus-visible, a:focus-visible, input:focus-visible { outline: 2px solid rgba(8,9,11,.72) !important; outline-offset: 2px; }
-        ::selection { background: var(--ink); color: var(--paper); }
-        @media (max-width: 820px) {
-            body { grid-template-columns: 1fr; }
-            .brand-panel { min-height: 180px; padding: 26px; border-right: 0; border-bottom: 1px solid rgba(8,9,11,.12); }
-            .brand-copy h1 { font-size: 48px; }
-            .brand-copy p, .brand-footer { display: none; }
-            .card { backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); }
-            .form-panel { min-height: calc(100vh - 180px); padding: 22px; }
-        }
-        @media (prefers-reduced-motion: reduce) {
-            *, *::before, *::after { animation: none !important; transition: none !important; }
-        }
+        *{margin:0;padding:0;box-sizing:border-box}
+        :root{--ink:#f4f7fa;--muted:#aab6c2;--line:rgba(255,255,255,.30);--accent:#42d0df;--ease:cubic-bezier(.77,0,.18,1)}
+        body{font-family:'Poppins',sans-serif;min-height:100dvh;display:flex;flex-direction:column;background:#111820;overflow-x:hidden;position:relative;color:var(--ink)}
+        body:not(.revealed){overflow:hidden}
+        .bg-studio{position:fixed;inset:0;z-index:0;overflow:hidden;background:linear-gradient(135deg,rgba(255,255,255,.22),rgba(235,245,252,.12)),url("/3d-background-with-white-cubes.jpg") center center/cover no-repeat}
+        .bg-studio::before{content:"";position:absolute;inset:-2px;z-index:0;pointer-events:none;background:linear-gradient(135deg,rgba(255,255,255,.24),rgba(235,245,252,.16));backdrop-filter:blur(5px) saturate(115%);-webkit-backdrop-filter:blur(5px) saturate(115%)}
+        .bg-studio::after{content:"";position:absolute;inset:0;background:radial-gradient(circle at 78% 18%,rgba(150,205,235,.12),transparent 34%),linear-gradient(180deg,rgba(255,255,255,.04),rgba(235,245,252,.10));pointer-events:none}
+        .bg-particles{position:fixed;inset:0;pointer-events:none;z-index:1}
+        .bg-particles span{position:absolute;width:2px;height:2px;background:rgba(160,225,245,.42);box-shadow:0 0 8px rgba(65,205,230,.35);border-radius:50%;animation:particleUp linear infinite}
+        @keyframes particleUp{0%{transform:translateY(100vh) scale(0);opacity:0}20%,80%{opacity:1}100%{transform:translateY(-20vh) scale(1);opacity:0}}
+        .hero{position:relative;flex:0 0 auto;width:100%;height:100dvh;z-index:20;isolation:isolate;transition:height 1.15s var(--ease)}
+        body.revealed .hero{height:clamp(260px,34vh,360px)}
+        .blob{position:absolute;inset:0;width:100%;background:rgba(35,115,185,.12);overflow:hidden;isolation:isolate;transform:translateZ(0);will-change:width,border-radius;transition:width 1.15s var(--ease),background 1.15s ease,border-radius 1.15s var(--ease),box-shadow 1.15s ease}
+        body.revealed .blob{width:92%;background:rgba(72,151,211,.20);border-radius:0 0 80% 20%/0 0 100% 0;border:1px double rgba(255,255,255,.12);backdrop-filter:blur(4px) saturate(165%) brightness(1.08);-webkit-backdrop-filter:blur(4px) saturate(165%) brightness(1.08);box-shadow:inset 2px -2px 1px -1px rgba(255,255,255,.82),inset -2px 2px 1px -1px rgba(255,255,255,.72),inset 8px -8px 2px -8px rgba(255,255,255,.48),inset -8px 8px 2px -8px rgba(255,255,255,.42),inset 0 0 2px rgba(255,255,255,.38),0 18px 42px -18px rgba(20,70,115,.28)}
+        .blob::before{content:"";position:absolute;z-index:1;top:35%;left:50%;transform:translateX(-50%);width:calc(100% - 16px);height:calc(100% - 16px);border-radius:inherit;border:1px solid rgba(255,255,255,.38);filter:blur(5px);pointer-events:none}
+        .blob::after{content:"";position:absolute;z-index:2;width:100%;height:100%;border-radius:inherit;filter:blur(5px);background:linear-gradient(45deg,rgba(255,255,255,.48) 0%,transparent 25%,transparent 75%,rgba(255,255,255,.38) 100%);pointer-events:none}
+        .circle-overlay{position:absolute;inset:4px;border:1px solid rgba(255,255,255,.30);border-radius:inherit;filter:blur(1px);pointer-events:none;z-index:3}
+        .blob .glint{position:absolute;top:-35%;left:-58%;width:38%;height:170%;z-index:4;background:linear-gradient(105deg,transparent 30%,rgba(255,255,255,.18) 42%,rgba(255,255,255,.72) 50%,rgba(255,255,255,.26) 58%,transparent 72%);transform:skewX(-18deg);opacity:0;filter:blur(1px);pointer-events:none}
+        body.revealed .blob .glint{opacity:1;animation:glintAcrossShape 6s ease-in-out 1s infinite}
+        @keyframes glintAcrossShape{0%{left:-58%;opacity:0}8%{opacity:.9}48%{left:120%;opacity:.85}58%,100%{left:120%;opacity:0}}
+        .ambient{position:absolute;top:0;left:0;right:0;height:40%;z-index:3;border-radius:inherit;background:linear-gradient(180deg,rgba(255,255,255,.30),transparent);pointer-events:none}
+        .brand-logo{position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);width:clamp(180px,30vw,320px);max-height:180px;object-fit:contain;z-index:10;transition:top 1.15s var(--ease),left 1.15s var(--ease),transform 1.15s var(--ease),width 1.15s ease}
+        body.revealed .brand-logo{top:34px;left:clamp(22px,6vw,42px);transform:none;width:clamp(180px,30vw,320px);max-height:180px}
+        .content{position:relative;z-index:10;display:block;flex:1 0 auto;width:100%;min-height:calc(100dvh - clamp(260px,34vh,360px));padding:38px max(6vw,24px) 42px;color:#243447;background:transparent;opacity:0;transform:translateY(26px);transition:opacity .8s ease .45s,transform .8s cubic-bezier(.2,.8,.2,1) .45s}
+        body.revealed .content{opacity:1;transform:none}body:not(.revealed) .content{pointer-events:none}
+        .content>*{width:min(470px,100%);margin-left:auto;margin-right:auto}.content #registerForm{width:min(470px,100%);margin-left:auto;margin-right:auto}
+        .login-title{font-size:30px;font-weight:800;color:#172b43;margin-bottom:26px;letter-spacing:-.5px}
+        .f-label{display:block;font-size:12px;font-weight:600;color:rgba(25,43,62,.92);margin:0 4px 6px;text-transform:uppercase;letter-spacing:.5px}
+        .input-wrap{position:relative;margin-bottom:25px}
+        .input-wrap input{display:block;width:100%;padding:13px 48px 13px 4px;border:none;border-bottom:1px solid rgba(35,58,82,.42);border-radius:0;background:transparent;font-size:15px;color:#20364d;font-family:'Poppins',sans-serif;outline:none;box-shadow:none;transition:border-color .35s ease,background .35s ease,padding-left .35s ease}
+        .input-wrap input::placeholder{color:rgba(48,67,87,.66);font-weight:300}
+        .input-wrap input:focus{border-bottom:2px solid #42d0df;background:transparent;box-shadow:0 4px 12px -10px rgba(66,208,223,.8);padding-left:4px}
+        .input-wrap .icon{position:absolute;right:8px;top:50%;transform:translateY(-50%);color:rgba(39,61,83,.78);pointer-events:none;display:flex;align-items:center;transition:color .3s ease}.input-wrap .icon svg{width:19px;height:19px}.input-wrap input:focus~.icon{color:#42d0df}
+        .eye{position:absolute;right:0;top:50%;transform:translateY(-50%);width:36px;height:36px;border:none;background:transparent;border-radius:0;color:rgba(39,61,83,.78);cursor:pointer;display:flex;align-items:center;justify-content:center;transition:color .25s ease}.eye:hover,.eye:focus-visible{color:#42d0df}.eye .off{display:none}.eye.showing .on{display:none}.eye.showing .off{display:block}
+        .strength-area{margin:-12px 4px 22px}.strength-track{width:100%;height:4px;background:rgba(35,58,82,.15);border-radius:10px;overflow:hidden}.strength-fill{height:100%;width:0;border-radius:10px;transition:width .3s ease,background .3s ease}.strength-text{display:block;margin-top:6px;font-size:10px;color:rgba(43,62,82,.78);text-align:right}
+        .terms{color:rgba(43,62,82,.78);font-size:11px;text-align:center;margin-bottom:24px;line-height:1.5}.terms label{display:flex;align-items:flex-start;justify-content:center;gap:9px;cursor:pointer}.terms input{margin-top:4px;accent-color:#42d0df;flex-shrink:0}.terms a{color:#55d4e3;text-decoration:none;border-bottom:1px solid rgba(85,212,227,.75)}
+        .btn{width:100%;padding:16px;border:1px solid rgba(87,220,235,.75);border-radius:13px;background:linear-gradient(135deg,#168bd8,#0876c8);color:#fff;font-size:14px;font-weight:700;cursor:pointer;font-family:'Poppins',sans-serif;letter-spacing:2px;text-transform:uppercase;position:relative;overflow:hidden;box-shadow:0 9px 22px rgba(0,112,190,.25);transition:all .35s ease}.btn:hover{border-color:#65e2ed;background:linear-gradient(135deg,#20a6e8,#087dce);box-shadow:0 10px 26px rgba(0,145,210,.32)}.btn:active{transform:scale(.98)}.btn.loading{pointer-events:none}.btn.loading span{opacity:0}.btn.loading::after{content:'';position:absolute;width:20px;height:20px;border:3px solid rgba(255,255,255,.25);border-top-color:#fff;border-radius:50%;animation:spin .7s linear infinite;top:50%;left:50%;margin:-10px 0 0 -10px}@keyframes spin{to{transform:rotate(360deg)}}.btn:disabled{opacity:.55;cursor:not-allowed}
+        .switch-text{text-align:center;margin-top:24px}.switch-text span{color:rgba(43,62,82,.78);font-size:14px}.switch-text a{color:#55d4e3;text-decoration:none;font-weight:600;border-bottom:1px solid #55d4e3}
+        .error-box,.success-box{border-radius:12px;padding:10px 14px;font-size:12px;margin-bottom:16px;display:none}.error-box{background:rgba(120,28,36,.22);border:1px solid rgba(255,130,130,.55);color:#ffe8e8}.success-box{background:rgba(20,100,80,.10);border:1px solid rgba(20,140,105,.35);color:#176b53}.error-box.show,.success-box.show{display:block}
+        .ripple-effect{position:absolute;border-radius:50%;background:rgba(255,255,255,.20);transform:scale(0);animation:ripple .5s linear;pointer-events:none}@keyframes ripple{to{transform:scale(4);opacity:0}}
+        .success{position:fixed;inset:0;background:rgba(12,17,23,.97);display:flex;flex-direction:column;align-items:center;justify-content:center;opacity:0;pointer-events:none;z-index:1000;transition:opacity .4s ease}.success.on{opacity:1;pointer-events:all}.success-check{width:90px;height:90px;border:3px solid #42d0df;border-radius:24px;display:flex;align-items:center;justify-content:center;animation:popBounce .5s cubic-bezier(.175,.885,.32,1.275) forwards;margin-bottom:16px}.success-check svg{width:44px;height:44px;fill:none;stroke:#42d0df;stroke-width:4;stroke-linecap:square;stroke-linejoin:miter;stroke-dasharray:50;stroke-dashoffset:50;animation:drawTick .4s ease .3s forwards}.success-msg{color:#fff;font-size:20px;font-weight:600;opacity:0;animation:fadeSlide .4s ease .5s forwards;letter-spacing:1px}
+        @keyframes popBounce{from{transform:scale(0)}to{transform:scale(1)}}@keyframes drawTick{to{stroke-dashoffset:0}}@keyframes fadeSlide{from{opacity:0;transform:translateY(16px)}to{opacity:1;transform:none}}
+        @keyframes shake{0%,100%{transform:translateX(0)}20%{transform:translateX(-8px)}40%{transform:translateX(8px)}60%{transform:translateX(-8px)}80%{transform:translateX(8px)}}
+        @media(max-width:768px){.login-title{font-size:26px}.content{padding:30px 22px 36px}body.revealed .blob{width:96%}}@media(max-width:380px){.content{padding:26px 17px 32px}}@media(prefers-reduced-motion:reduce){*,*::before,*::after{transition:none!important;animation:none!important}}
     </style>
 </head>
 <body data-auth-page="signup">
-    <section class="brand-panel" aria-label="ChatAAEE">
-        <div class="brand-mark"><span class="brand-symbol">C</span><span>ChatAAEE</span></div>
-        <div class="brand-copy">
-            <h1>CHATTING</h1>
-            <p>Uma conversa segura, direta e sem distrações. Crie sua conta para começar.</p>
-        </div>
-        <div class="brand-footer">Mensagens, ficheiros e chamadas em um só lugar.</div>
-    </section>
-
-    <main class="form-panel">
-        <section class="card">
-            <h2>Criar conta</h2>
-            <p class="subtitle">Preencha seus dados para entrar no ChatAAEE.</p>
-            <div class="error-box" id="errorBox" role="alert"></div>
-            <div class="access-notice" id="accessNotice" role="alert"></div>
-            <div class="success-box" id="successBox"></div>
-
-            <form id="signupForm" autocomplete="off" novalidate>
-                <div class="input-wrap">
-                    <input type="text" id="username" placeholder="Username" required minlength="3" maxlength="30" autocomplete="username">
-                    <span class="icon"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg></span>
-                </div>
-                <div class="input-wrap">
-                    <input type="tel" id="telefone" placeholder="Telefone (ex: 841234567)" required pattern="[0-9]{9,15}" autocomplete="tel">
-                    <span class="icon"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6A19.79 19.79 0 0 1 2.12 4.18 2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72c.127.96.361 1.903.7 2.81a2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45c.907.339 1.85.573 2.81.7A2 2 0 0 1 22 16.92z"/></svg></span>
-                </div>
-                <div class="input-wrap">
-                    <input type="password" id="password" placeholder="Password (min 8 caracteres)" required minlength="8" maxlength="128" autocomplete="new-password">
-                    <span class="icon"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg></span>
-                </div>
-                <div class="password-strength" id="passwordStrength"></div>
-                <div class="input-wrap">
-                    <input type="password" id="password2" placeholder="Confirmar password" required minlength="8" maxlength="128" autocomplete="new-password">
-                    <span class="icon"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg></span>
-                </div>
-                <div class="terms">Ao criar conta voce concorda com nossos <a href="#">Termos</a> e <a href="#">Privacidade</a>.</div>
-                <button type="submit" class="btn" id="btn"><span>Criar Conta</span></button>
-            </form>
-            <div class="switch-text"><span>Ja tem conta?</span><a href="/login.html">Entrar</a></div>
-        </section>
+    <div class="bg-studio" aria-hidden="true"></div><div class="bg-particles" id="particles"></div>
+    <header class="hero" id="hero"><div class="blob"><div class="circle-overlay"></div><div class="ambient"></div><div class="glint"></div><img src="/1024x1024.png" alt="Logotipo CHATTING" class="brand-logo"></div></header>
+    <main class="content">
+        <h2 class="login-title">Criar Conta</h2>
+        <div class="error-box" id="errorBox" role="alert"></div><div class="success-box" id="successBox" role="status"></div>
+        <form id="registerForm" autocomplete="off" novalidate>
+            <label class="f-label" for="username">Usuário</label>
+            <div class="input-wrap"><input type="text" id="username" placeholder="Escolha seu usuário" required autocomplete="username" minlength="3" maxlength="30"><span class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="square" stroke-linejoin="miter"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg></span></div>
+            <label class="f-label" for="telefone">Número de telefone</label>
+            <div class="input-wrap"><input type="tel" id="telefone" placeholder="Digite seu número" required autocomplete="tel" maxlength="20" inputmode="tel"><span class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="square" stroke-linejoin="miter"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72c.12.96.35 1.9.69 2.8a2 2 0 0 1-.45 2.11L8.08 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45c.9.34 1.84.57 2.8.69A2 2 0 0 1 22 16.92z"/></svg></span></div>
+            <label class="f-label" for="password">Senha</label>
+            <div class="input-wrap"><input type="password" id="password" placeholder="Crie uma senha segura" required autocomplete="new-password" minlength="8" maxlength="128"><button type="button" class="eye" id="togglePass" aria-label="Mostrar senha"><svg class="on" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="7" r="3"/></svg><svg class="off" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24"/><line x1="1" y1="1" x2="23" y2="23"/></svg></button></div>
+            <div class="strength-area"><div class="strength-track"><div class="strength-fill" id="strengthFill"></div></div><span class="strength-text" id="strengthText">Força da senha</span></div>
+            <label class="f-label" for="password2">Confirmar senha</label>
+            <div class="input-wrap"><input type="password" id="password2" placeholder="Digite novamente sua senha" required autocomplete="new-password" maxlength="128"><button type="button" class="eye" id="togglePass2" aria-label="Mostrar confirmação da senha"><svg class="on" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="7" r="3"/></svg><svg class="off" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24"/><line x1="1" y1="1" x2="23" y2="23"/></svg></button></div>
+            <div class="terms"><label><input type="checkbox" id="acceptTerms"><span>Ao criar uma conta, concorda com nossos <a href="#">Termos</a> e <a href="#">Privacidade</a>.</span></label></div>
+            <button type="submit" class="btn" id="btn"><span>Criar Conta</span></button>
+        </form>
+        <div class="switch-text"><span>Já tem uma conta? </span><a href="/login.html">Entrar</a></div>
     </main>
-
-    <div class="success" id="successOverlay">
-        <div class="success-check"><svg viewBox="0 0 52 52"><path d="M14.1 27.2l7.1 7.2 16.7-16.8"/></svg></div>
-        <div class="success-msg">Conta criada!</div>
-    </div>
-
+    <div class="success" id="successOverlay"><div class="success-check"><svg viewBox="0 0 52 52"><path d="M14.1 27.2l7.1 7.2 16.7-16.8"/></svg></div><div class="success-msg">Conta criada com sucesso!</div></div>
     <script src="/auth-config.js"></script>
     <script>
         'use strict';
-        const API = window.location.origin + '/api';
-        function checkPasswordStrength(password) {
-            let score = 0;
-            if (password.length >= 8) score++;
-            if (password.length >= 12) score++;
-            if (/[a-z]/.test(password) && /[A-Z]/.test(password)) score++;
-            if (/[0-9]/.test(password)) score++;
-            if (/[^a-zA-Z0-9]/.test(password)) score++;
-            const el = document.getElementById('passwordStrength');
-            el.className = 'password-strength show ' + (score <= 2 ? 'strength-weak' : score <= 3 ? 'strength-medium' : 'strength-strong');
-            return score <= 2 ? 'weak' : score <= 3 ? 'medium' : 'strong';
-        }
-        document.getElementById('btn').addEventListener('click', function(e) {
-            const r = document.createElement('span');
-            r.className = 'ripple-effect';
-            const b = this.getBoundingClientRect();
-            r.style.left = (e.clientX - b.left) + 'px';
-            r.style.top = (e.clientY - b.top) + 'px';
-            this.appendChild(r);
-            setTimeout(() => r.remove(), 500);
-        });
-        document.getElementById('password').addEventListener('input', function(e) {
-            if (e.target.value) checkPasswordStrength(e.target.value);
-            else document.getElementById('passwordStrength').classList.remove('show');
-        });
-        function showErr(message) {
-            const el = document.getElementById('errorBox');
-            el.textContent = message;
-            el.classList.add('show');
-            document.getElementById('successBox').classList.remove('show');
-        }
-        function hideErr() { document.getElementById('errorBox').classList.remove('show'); }
-        const COMMON_PASSWORDS = ['password', '12345678', 'qwerty123', 'admin123', 'letmein', 'welcome1', 'monkey123', 'dragon123'];
-        document.getElementById('signupForm').addEventListener('submit', async function(e) {
-            e.preventDefault();
-            if (window.AuthAccess && !(await window.AuthAccess.refresh(true))) return;
-            hideErr();
-            const btn = document.getElementById('btn');
-            const username = document.getElementById('username').value.trim();
-            const phone = document.getElementById('telefone').value.trim();
-            const password = document.getElementById('password').value;
-            const confirmation = document.getElementById('password2').value;
-            if (!username || !phone || !password || !confirmation) return showErr('Preencha todos os campos');
-            if (username.length < 3 || username.length > 30) return showErr('Username deve ter entre 3 e 30 caracteres');
-            if (!/^[a-zA-Z0-9_.-]+$/.test(username)) return showErr('Username so pode conter letras, numeros, _, . e -');
-            const cleanPhone = phone.replace(/\D/g, '');
-            if (cleanPhone.length < 9 || cleanPhone.length > 15) return showErr('Telefone deve ter entre 9 e 15 digitos');
-            if (password.length < 8) return showErr('Password deve ter pelo menos 8 caracteres');
-            if (password.length > 128) return showErr('Password muito longo (maximo 128 caracteres)');
-            if (COMMON_PASSWORDS.includes(password.toLowerCase())) return showErr('Password muito comum. Escolha outra');
-            if (!/[a-z]/.test(password)) return showErr('Password deve conter pelo menos uma letra minuscula');
-            if (!/[A-Z]/.test(password)) return showErr('Password deve conter pelo menos uma letra maiuscula');
-            if (!/[0-9]/.test(password)) return showErr('Password deve conter pelo menos um numero');
-            if (password !== confirmation) return showErr('Passwords nao coincidem');
-            if (username.toLowerCase() === password.toLowerCase()) return showErr('Username e password nao podem ser iguais');
-            btn.classList.add('loading');
-            try {
-                const controller = new AbortController();
-                const timeoutId = setTimeout(() => controller.abort(), 15000);
-                const response = await fetch(API + '/registro/', {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
-                    body: JSON.stringify({ username, password, telefone: cleanPhone }),
-                    signal: controller.signal,
-                });
-                clearTimeout(timeoutId);
-                const data = await response.json();
-                if (!response.ok) throw new Error(data.erro || data.detail || 'Erro ao criar conta');
-                localStorage.setItem('token', data.token);
-                localStorage.setItem('user', JSON.stringify(data.usuario));
-                btn.classList.remove('loading');
-                document.getElementById('successOverlay').classList.add('on');
-                setTimeout(() => { window.location.href = '/chat'; }, 1200);
-            } catch (error) {
-                btn.classList.remove('loading');
-                showErr(error.name === 'AbortError' ? 'Timeout - Servidor sem resposta' : (error.message || 'Backend offline.'));
-            }
-        });
+        const API=window.location.origin+'/api';
+        (function(){const reveal=()=>document.body.classList.add('revealed');if(matchMedia('(prefers-reduced-motion: reduce)').matches){reveal();return}window.addEventListener('load',()=>setTimeout(reveal,800));setTimeout(reveal,2500)})();
+        (function(){const c=document.getElementById('particles');for(let i=0;i<15;i++){const s=document.createElement('span');s.style.left=Math.random()*100+'%';s.style.animationDuration=(8+Math.random()*12)+'s';s.style.animationDelay=Math.random()*10+'s';c.appendChild(s)}})();
+        const usernameInput=document.getElementById('username'),telefoneInput=document.getElementById('telefone'),passInput=document.getElementById('password'),pass2Input=document.getElementById('password2'),btn=document.getElementById('btn');
+        function configureEye(buttonId,input){document.getElementById(buttonId).addEventListener('click',function(){const show=input.type==='password';input.type=show?'text':'password';this.classList.toggle('showing',show);this.setAttribute('aria-label',show?'Ocultar senha':'Mostrar senha')})}
+        configureEye('togglePass',passInput);configureEye('togglePass2',pass2Input);
+        function showErr(message){const el=document.getElementById('errorBox');el.textContent=message;el.classList.add('show');document.getElementById('successBox').classList.remove('show')}
+        function hideErr(){document.getElementById('errorBox').classList.remove('show')}
+        function shakeEmptyFields(){document.querySelectorAll('.input-wrap input').forEach(input=>{if(!input.value.trim()){input.style.animation='none';input.offsetHeight;input.style.animation='shake .4s ease'}})}
+        function updateStrength(){const password=passInput.value,fill=document.getElementById('strengthFill'),text=document.getElementById('strengthText');let score=0;if(password.length>=8)score++;if(/[a-z]/.test(password))score++;if(/[A-Z]/.test(password))score++;if(/[0-9]/.test(password))score++;if(/[^a-zA-Z0-9]/.test(password))score++;const levels=[{width:'0%',color:'transparent',label:'Força da senha'},{width:'20%',color:'#ef5350',label:'Muito fraca'},{width:'40%',color:'#ff9800',label:'Fraca'},{width:'60%',color:'#fbc02d',label:'Média'},{width:'80%',color:'#42d0df',label:'Forte'},{width:'100%',color:'#38d996',label:'Muito forte'}];const level=levels[score];fill.style.width=level.width;fill.style.background=level.color;text.textContent=level.label}
+        passInput.addEventListener('input',updateStrength);
+        btn.addEventListener('click',function(e){const r=document.createElement('span');r.className='ripple-effect';const b=this.getBoundingClientRect();r.style.left=(e.clientX-b.left)+'px';r.style.top=(e.clientY-b.top)+'px';this.appendChild(r);setTimeout(()=>r.remove(),500)});
+        function validateRegistration(){const u=usernameInput.value.trim(),telefone=telefoneInput.value.trim(),p=passInput.value,p2=pass2Input.value,telefoneClean=telefone.replace(/\D/g,'');if(!u||!telefone||!p||!p2){shakeEmptyFields();showErr('Preencha todos os campos.');return null}if(u.length<3||u.length>30){showErr('Username deve ter entre 3 e 30 caracteres.');return null}if(!/^[a-zA-Z0-9_.-]+$/.test(u)){showErr('O username contém caracteres inválidos.');return null}if(telefoneClean.length<9||telefoneClean.length>15){showErr('Introduza um número de telefone válido.');return null}if(p.length<8||p.length>128){showErr('A senha deve ter entre 8 e 128 caracteres.');return null}if(p2!==p){showErr('As senhas não coincidem.');return null}if(u.toLowerCase()===p.toLowerCase()){showErr('A senha não pode ser igual ao username.');return null}if(['12345678','password','qwerty123','123456789','abcdefgh'].includes(p.toLowerCase())){showErr('Escolha uma senha menos previsível.');return null}if(!/[a-z]/.test(p)||!/[A-Z]/.test(p)||!/[0-9]/.test(p)){showErr('A senha deve conter letras maiúsculas, minúsculas e números.');return null}if(!document.getElementById('acceptTerms').checked){showErr('Deve aceitar os termos para continuar.');return null}return{username:u,telefone:telefoneClean,password:p}}
+        document.getElementById('registerForm').addEventListener('submit',async function(e){e.preventDefault();hideErr();const data=validateRegistration();if(!data)return;btn.classList.add('loading');btn.disabled=true;let timeoutId;try{const controller=new AbortController();timeoutId=setTimeout(()=>controller.abort(),15000);const response=await fetch(API+'/registro/',{method:'POST',headers:{'Content-Type':'application/json','Accept':'application/json'},body:JSON.stringify(data),signal:controller.signal});clearTimeout(timeoutId);const result=await response.json();if(!response.ok)throw new Error(result.erro||result.detail||result.message||'Não foi possível criar a conta.');if(result.token)localStorage.setItem('token',result.token);if(result.usuario)localStorage.setItem('user',JSON.stringify(result.usuario));if(result.user)localStorage.setItem('user',JSON.stringify(result.user));btn.classList.remove('loading');document.getElementById('successOverlay').classList.add('on');setTimeout(()=>{window.location.href='/chat'},1600)}catch(err){if(timeoutId)clearTimeout(timeoutId);btn.classList.remove('loading');btn.disabled=false;showErr(err.name==='AbortError'?'Tempo de espera excedido. O servidor não respondeu.':(err.message||'Não foi possível contactar o servidor.'))}});
     </script>
 </body>
 </html>

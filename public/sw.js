@@ -1,6 +1,6 @@
 'use strict';
 
-const CACHE_NAME = 'cipherchat-v8';
+const CACHE_NAME = 'cipherchat-v9';
 const PRECACHE_URLS = [
     '/chat',
     '/login.html',
