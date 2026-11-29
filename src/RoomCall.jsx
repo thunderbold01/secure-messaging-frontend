@@ -26,7 +26,7 @@ function closeDecoded(decoded) {
   if (decoded?.image) decoded.image.src = '';
 }
 
-export default function RoomCall({ room, callType, title, currentUser, onEndCall }) {
+export default function RoomCall({ room, callType, title, currentUser, inline = false, onEndCall }) {
   const isVideo = callType === 'video';
   const profile = useMemo(() => getVideoProfile(window.matchMedia('(max-width: 768px)').matches || /Mobi|Android/i.test(navigator.userAgent)), []);
   const [status, setStatus] = useState('connecting');
@@ -285,9 +285,9 @@ export default function RoomCall({ room, callType, title, currentUser, onEndCall
   };
 
   return (
-    <div style={{ position: 'fixed', inset: 0, zIndex: 8000, background: 'rgba(8,9,11,.72)', backdropFilter: 'blur(18px)', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 20 }}>
+    <div style={{ position: inline ? 'relative' : 'fixed', inset: inline ? 'auto' : 0, zIndex: inline ? 1 : 8000, background: inline ? 'transparent' : 'rgba(8,9,11,.72)', backdropFilter: inline ? 'none' : 'blur(18px)', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: inline ? 0 : 20, flex: inline ? 1 : undefined, minHeight: inline ? 0 : undefined }}>
       <style>{`@keyframes voicePulse{0%{box-shadow:0 0 0 0 rgba(8,9,11,.28)}100%{box-shadow:0 0 0 12px rgba(8,9,11,0)}}`}</style>
-      <div style={{ width: isVideo ? 'min(980px,100%)' : 'min(520px,100%)', maxHeight: '92dvh', overflow: 'auto', borderRadius: 24, background: 'rgba(255,255,255,.96)', border: '1px solid rgba(8,9,11,.12)', boxShadow: '0 30px 80px rgba(0,0,0,.3)', padding: 18, color: '#08090b' }}>
+      <div style={{ width: inline ? '100%' : isVideo ? 'min(980px,100%)' : 'min(520px,100%)', maxHeight: inline ? 'none' : '92dvh', overflow: 'auto', borderRadius: inline ? 0 : 24, background: inline ? 'transparent' : 'rgba(255,255,255,.96)', border: inline ? 'none' : '1px solid rgba(8,9,11,.12)', boxShadow: inline ? 'none' : '0 30px 80px rgba(0,0,0,.3)', padding: inline ? 16 : 18, color: '#08090b' }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 14 }}><div style={{ flex: 1 }}><strong style={{ fontSize: 16 }}>{title}</strong><div style={{ fontSize: 11, color: 'rgba(8,9,11,.5)', marginTop: 2 }}>{status === 'connected' ? formatCallTime(seconds) : status === 'error' ? error : 'A ligar...'}</div></div><button onClick={finish} aria-label="Terminar chamada" style={{ width: 38, height: 38, borderRadius: '50%', border: 0, background: '#ed4245', color: '#fff', cursor: 'pointer', fontSize: 18 }}>×</button></div>
         {isVideo ? (
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(180px,1fr))', gap: 10 }}>

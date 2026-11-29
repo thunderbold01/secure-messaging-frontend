@@ -211,6 +211,10 @@ export const adminService = {
     },
 };
 
+export const contactService = {
+    sync: (contacts) => api.post('/contatos/sincronizar/', { contatos: contacts }),
+};
+
 export const ecosystemService = {
     search: (query) => api.get('/ecosystem/search/', { params: { q: query } }),
     servers: () => api.get('/ecosystem/servers/'),
@@ -219,6 +223,7 @@ export const ecosystemService = {
     channels: (serverId) => api.get(`/ecosystem/servers/${serverId}/channels/`),
     createChannel: (serverId, data) => api.post(`/ecosystem/servers/${serverId}/channels/`, data),
     channelMessages: (channelId) => api.get(`/ecosystem/channels/${channelId}/messages/`),
+    channelParticipants: (channelId) => api.get(`/ecosystem/channels/${channelId}/participants/`),
     sendChannelMessage: (channelId, content) => api.post(`/ecosystem/channels/${channelId}/messages/`, { content }),
     groups: () => api.get('/ecosystem/groups/'),
     createGroup: (data) => api.post('/ecosystem/groups/', data),
@@ -227,6 +232,7 @@ export const ecosystemService = {
     removeGroupMember: (groupId, userId) => api.delete(`/ecosystem/groups/${groupId}/members/${userId}/`),
     groupMessages: (groupId) => api.get(`/ecosystem/groups/${groupId}/messages/`),
     sendGroupMessage: (groupId, content) => api.post(`/ecosystem/groups/${groupId}/messages/`, { content }),
+    sendGroupAudio: (groupId, fileBase64, name, type) => api.post(`/ecosystem/groups/${groupId}/messages/`, { media_base64: fileBase64, media_name: name, media_type: type }),
     posts: () => api.get('/ecosystem/social/posts/'),
     createPost: (data) => api.post('/ecosystem/social/posts/', data),
     react: (postId, emoji) => api.post(`/ecosystem/posts/${postId}/react/`, { emoji }),

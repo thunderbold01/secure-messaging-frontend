@@ -2,12 +2,9 @@ import React, { useState } from 'react';
 
 const inputStyle = { width: '100%', padding: '9px 10px', borderRadius: 9, border: '1px solid rgba(255,255,255,.14)', background: 'rgba(255,255,255,.08)', color: '#fff', font: 'inherit', fontSize: 12, outline: 'none' };
 
-export default function CommunitySection({ servers, activeServer, channels, activeChannel, onSelectServer, onSelectChannel, onCreateServer, onJoinServer, onCreateChannel }) {
+export default function CommunitySection({ servers, activeServer, channels, activeChannel, presence, onSelectServer, onSelectChannel, onCreateServer, onJoinServer }) {
   const [showServerForm, setShowServerForm] = useState(false);
   const [serverName, setServerName] = useState('');
-  const [showChannelForm, setShowChannelForm] = useState(false);
-  const [channelName, setChannelName] = useState('');
-  const [channelKind, setChannelKind] = useState('text');
 
   const submitServer = async (event) => {
     event.preventDefault();
@@ -15,14 +12,6 @@ export default function CommunitySection({ servers, activeServer, channels, acti
     if (!name) return;
     const created = await onCreateServer(name);
     if (created) { setServerName(''); setShowServerForm(false); }
-  };
-
-  const submitChannel = async (event) => {
-    event.preventDefault();
-    const name = channelName.trim();
-    if (!name || !activeServer) return;
-    const created = await onCreateChannel(name, channelKind);
-    if (created) { setChannelName(''); setChannelKind('text'); setShowChannelForm(false); }
   };
 
   return (
@@ -36,12 +25,10 @@ export default function CommunitySection({ servers, activeServer, channels, acti
           {!server.is_member && server.is_public && <button type="button" onClick={() => onJoinServer(server)} style={{ margin: '0 10px 6px 58px', border: 0, background: 'rgba(255,255,255,.1)', color: '#fff', borderRadius: 7, padding: '5px 10px', font: 'inherit', fontSize: 10, cursor: 'pointer' }}>Entrar</button>}
         </div>
       ))}
-      {activeServer && (
-        <div style={{ margin: '4px 8px 8px 48px', paddingLeft: 10, borderLeft: '1px solid rgba(255,255,255,.12)' }}>
-          {channels.map(channel => <button type="button" key={channel.id} className="friend-row" data-active={activeChannel?.id === channel.id} onClick={() => onSelectChannel(channel)}><span style={{ width: 24, textAlign: 'center', fontSize: 14 }}>{channel.kind === 'voice' ? '🔊' : channel.kind === 'video' ? '📹' : channel.kind === 'announcement' ? '📢' : '#'}</span><span className="friend-name">{channel.name}</span></button>)}
-          {activeServer.can_manage && <><button type="button" onClick={() => setShowChannelForm(value => !value)} style={{ border: 0, background: 'transparent', color: 'rgba(255,255,255,.48)', font: 'inherit', fontSize: 10, padding: '7px 10px', cursor: 'pointer' }}>+ Novo canal</button>{showChannelForm && <form onSubmit={submitChannel} style={{ display: 'grid', gap: 7, padding: '4px 8px 8px' }}><input value={channelName} onChange={event => setChannelName(event.target.value)} placeholder="Nome do canal" aria-label="Nome do canal" required style={inputStyle}/><select value={channelKind} onChange={event => setChannelKind(event.target.value)} style={{ borderRadius: 8, border: '1px solid rgba(255,255,255,.14)', background: '#151519', color: '#fff', padding: 7, font: 'inherit', fontSize: 11 }}><option value="text">Texto</option><option value="voice">Voz</option><option value="video">Video</option><option value="announcement">Anuncios</option></select><button className="accept" type="submit" style={{ border: 0, borderRadius: 7, padding: 7, background: '#fff', color: '#08090b', font: 'inherit', fontSize: 10, fontWeight: 650, cursor: 'pointer' }}>Criar canal</button></form>}</>}
-        </div>
-      )}
+      {activeServer && <div style={{ margin: '4px 8px 8px 48px', paddingLeft: 10, borderLeft: '1px solid rgba(255,255,255,.12)' }}>{channels.map(channel => {
+        const members = presence?.[channel.id] || [];
+        return <div key={channel.id}><button type="button" className="friend-row" data-active={activeChannel?.id === channel.id} onClick={() => onSelectChannel(channel)}><span style={{ width: 24, textAlign: 'center', fontSize: 14 }}>{channel.kind === 'voice' ? '🔊' : channel.kind === 'video' ? '📹' : channel.kind === 'announcement' ? '📢' : '#'}</span><span className="friend-name">{channel.name}</span></button>{members.length > 0 && <div style={{ display: 'flex', flexWrap: 'wrap', gap: 4, padding: '2px 8px 7px 30px' }}>{members.map(member => <span key={member.id} style={{ display: 'inline-flex', alignItems: 'center', gap: 4, padding: '3px 6px', borderRadius: 7, background: 'rgba(255,255,255,.08)', color: 'rgba(255,255,255,.72)', fontSize: 9 }}><span style={{ width: 16, height: 16, borderRadius: '50%', background: '#fff', color: '#08090b', display: 'grid', placeItems: 'center', fontSize: 8, fontWeight: 700 }}>{member.username.charAt(0).toUpperCase()}</span>{member.username}</span>)}</div>}</div>;
+      })}</div>}
     </>
   );
 }

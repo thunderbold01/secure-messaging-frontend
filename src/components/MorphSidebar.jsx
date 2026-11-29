@@ -81,6 +81,7 @@ export default function MorphSidebar({
   activeServer,
   channels,
   activeChannel,
+  channelPresence,
   showAiChat,
   selFriend,
   showRequests,
@@ -89,6 +90,7 @@ export default function MorphSidebar({
   onOpenConversations,
   onAddFriend,
   onOpenAi,
+  onOpenContacts,
   onSelectFriend,
   onSelectGroup,
   onCreateGroup,
@@ -96,7 +98,6 @@ export default function MorphSidebar({
   onSelectServer,
   onCreateServer,
   onJoinServer,
-  onCreateChannel,
   onSelectChannel,
   onToggleRequests,
   onAcceptRequest,
@@ -242,6 +243,7 @@ export default function MorphSidebar({
             <div className="nav-stack">
               <NavItem icon="chat" label="Conversas" active={!showAiChat} onClick={onOpenConversations}/>
               <NavItem icon="plus" label="Adicionar amigo" onClick={onAddFriend}/>
+              <NavItem icon="users" label="Contactos" onClick={onOpenContacts}/>
               <NavItem icon="bot" label="Assistente AI" active={showAiChat} onClick={onOpenAi}/>
               <NavItem icon="bell" label="Notificações" active={notificationsEnabled} onClick={onToggleNotifications} trailing={<span style={{ width: 6, height: 6, borderRadius: '50%', background: notificationsEnabled ? '#fff' : 'rgba(255,255,255,.18)' }}/>}/>
             </div>
@@ -280,11 +282,11 @@ export default function MorphSidebar({
               activeServer={activeServer}
               channels={channels}
               activeChannel={activeChannel}
+              presence={channelPresence}
               onSelectServer={onSelectServer}
               onSelectChannel={onSelectChannel}
               onCreateServer={onCreateServer}
               onJoinServer={onJoinServer}
-              onCreateChannel={onCreateChannel}
             />
 
             {requests.length > 0 && (
@@ -344,6 +346,7 @@ export default function MorphSidebar({
             <RailButton icon="chat" label="Conversas" active={!showAiChat} badge={requests.length} onClick={onOpenConversations}/>
             <RailButton icon="users" label="Grupos" onClick={() => setPinned(true)}/>
             <RailButton icon="building" label="Comunidades" onClick={() => setPinned(true)}/>
+            <RailButton icon="users" label="Contactos" onClick={() => { setPinned(true); onOpenContacts(); }}/>
             <RailButton icon="bot" label="Assistente AI" active={showAiChat} onClick={onOpenAi}/>
             <RailButton icon="bell" label="Notificações" active={notificationsEnabled} onClick={onToggleNotifications}/>
             <RailButton icon="download" label={apkAvailable ? 'Baixar APK' : 'APK em preparação'} onClick={onApkDownload}/>

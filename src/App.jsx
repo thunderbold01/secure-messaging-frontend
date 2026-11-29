@@ -15,6 +15,7 @@ import CommunitySection from './components/CommunitySection';
 import GroupSettings from './components/GroupSettings';
 import ServerSettings from './components/ServerSettings';
 import RoomCall from './RoomCall';
+import ContactsPanel from './components/ContactsPanel';
 
 function escapeHtml(str) {
   if (typeof str !== 'string') return str;
@@ -276,6 +277,8 @@ function App() {
   const [activeChannel, setActiveChannel] = useState(null);
   const [channelMessages, setChannelMessages] = useState([]);
   const [activeRoom, setActiveRoom] = useState(null);
+  const [showContacts, setShowContacts] = useState(false);
+  const [channelPresence, setChannelPresence] = useState({});
   const [showAiChat, setShowAiChat] = useState(false);
   const [loading, setLoading] = useState(false);
   const [friends, setFriends] = useState([]);
@@ -601,6 +604,7 @@ function App() {
   };
 
   const selectGroup = async (group) => {
+    setShowContacts(false);
     setSelFriend(null);
     setActiveChannel(null);
     setShowAiChat(false);
@@ -679,11 +683,40 @@ function App() {
   const loadChannels = useCallback(async (serverId) => {
     try {
       const response = await ecosystemService.channels(serverId);
-      setChannels(response.data.channels || []);
+      const items = response.data.channels || [];
+      setChannels(items);
+      const mediaChannels = items.filter(channel => channel.kind === 'voice' || channel.kind === 'video');
+      const entries = await Promise.all(mediaChannels.map(async channel => {
+        try {
+          const presence = await ecosystemService.channelParticipants(channel.id);
+          return [channel.id, presence.data.participants || []];
+        } catch (error) {
+          return [channel.id, []];
+        }
+      }));
+      setChannelPresence(Object.fromEntries(entries));
     } catch (error) {}
   }, []);
 
+  useEffect(() => {
+    if (!activeServer?.id) return undefined;
+    const interval = setInterval(() => loadChannels(activeServer.id), 5000);
+    return () => clearInterval(interval);
+  }, [activeServer?.id, loadChannels]);
+
+  const selectContacts = () => {
+    setSelFriend(null);
+    setActiveGroup(null);
+    setActiveChannel(null);
+    setActiveRoom(null);
+    setShowAiChat(false);
+    setShowRequests(false);
+    setShowContacts(true);
+    if (isMobile) setSidebarView('chat');
+  };
+
   const selectServer = async (server) => {
+    setShowContacts(false);
     setSelFriend(null);
     setActiveGroup(null);
     setShowAiChat(false);
@@ -713,6 +746,7 @@ function App() {
   const startRoomCall = (room, callType, title) => setActiveRoom({ room, callType, title });
 
   const selectChannel = async (channel) => {
+    setShowContacts(false);
     setSelFriend(null);
     setActiveGroup(null);
     setShowAiChat(false);
@@ -730,9 +764,9 @@ function App() {
     }
   };
 
-  const selectFriend = (f) => { if(f?.id === 'ai') openAiChat(); else { setSelFriend(f); setActiveGroup(null); setActiveChannel(null); setShowAiChat(false); setShowRequests(false); if(isMobile) setSidebarView('chat'); } };
+  const selectFriend = (f) => { if(f?.id === 'ai') openAiChat(); else { setShowContacts(false); setSelFriend(f); setActiveGroup(null); setActiveChannel(null); setActiveRoom(null); setShowAiChat(false); setShowRequests(false); if(isMobile) setSidebarView('chat'); } };
 
-  const openAiChat = () => { if(!showAiChat) setAiMessages([{ role:'assistant', content:'Ola! Sou o Thunderbold_AI. Como posso ajudar?', id:Date.now() }]); setShowAiChat(true); setSelFriend(null); setActiveGroup(null); setActiveChannel(null); setShowRequests(false); if(isMobile) setSidebarView('chat'); };
+  const openAiChat = () => { if(!showAiChat) setAiMessages([{ role:'assistant', content:'Ola! Sou o Thunderbold_AI. Como posso ajudar?', id:Date.now() }]); setShowContacts(false); setShowAiChat(true); setSelFriend(null); setActiveGroup(null); setActiveChannel(null); setActiveRoom(null); setShowRequests(false); if(isMobile) setSidebarView('chat'); };
 
   const sendMsg = useCallback(async (overrideText) => {
     const m = (typeof overrideText === 'string' ? overrideText : newMsg).trim();
@@ -859,6 +893,10 @@ function App() {
   const rejectReq = async (id) => { if(!id) return; try { await userService.respondToRequest(id, 'RECUSAR'); const rq = await userService.getFriendRequests(); setRequests(rq.data.recebidas || []); } catch(e) {} };
   const doSearch = async () => { if(!searchPhone.trim()) return; const cleanPhone = searchPhone.replace(/\D/g, ''); if(cleanPhone.length < 9 || cleanPhone.length > 15) { alert('Telefone invalido'); return; } try { const r = await userService.searchByPhone(cleanPhone); setSearchResult(r.data); } catch(e) { setSearchResult(null); } };
   const sendFriendRequest = async () => { try { await userService.sendFriendRequest(searchResult.usuario.telefone); alert('Solicitacao enviada!'); setShowSearchModal(false); setSearchResult(null); setSearchPhone(''); } catch(e) { alert(e.response?.data?.erro || 'Erro'); } };
+  const requestContactFriend = async (phone) => {
+    await userService.sendFriendRequest(phone);
+    notifyCreated('Pedido de amizade enviado.');
+  };
 
   const startRecording = async () => {
     try {
@@ -1022,8 +1060,9 @@ function App() {
   const showSidebar = !isMobile || sidebarView === 'list';
   const showChat = !isMobile || sidebarView === 'chat';
   const activeMessages = showAiChat ? aiMessages : activeGroup ? groupMessages : activeChannel ? channelMessages : msgs;
-  const activeName = showAiChat ? 'Thunderbold AI' : activeGroup ? `#${activeGroup.public_id} ${activeGroup.name}` : activeChannel ? `# ${activeChannel.name}` : activeServer ? `#${activeServer.public_id} ${activeServer.name}` : selFriend?.username;
+  const activeName = showContacts ? 'Contactos' : showAiChat ? 'Thunderbold AI' : activeGroup ? `#${activeGroup.public_id} ${activeGroup.name}` : activeChannel ? `# ${activeChannel.name}` : activeServer ? `#${activeServer.public_id} ${activeServer.name}` : selFriend?.username;
   const isEcosystemChat = Boolean(activeGroup || activeChannel);
+  const isContactsView = Boolean(showContacts);
   const isServerOverview = Boolean(activeServer && !activeChannel);
 
   const downloadMedia = async (msg) => {
@@ -1129,14 +1168,16 @@ function App() {
             activeServer={activeServer}
             channels={channels}
             activeChannel={activeChannel}
+            channelPresence={channelPresence}
             showAiChat={showAiChat}
             selFriend={selFriend}
             showRequests={showRequests}
             notificationsEnabled={notificationsEnabled}
             apkAvailable={apkAvailable}
-            onOpenConversations={() => { setSelFriend(null); setActiveGroup(null); setActiveChannel(null); setShowAiChat(false); setShowRequests(false); if(isMobile) setSidebarView('list'); }}
+            onOpenConversations={() => { setShowContacts(false); setSelFriend(null); setActiveGroup(null); setActiveChannel(null); setActiveRoom(null); setShowAiChat(false); setShowRequests(false); if(isMobile) setSidebarView('list'); }}
             onAddFriend={() => setShowSearchModal(true)}
             onOpenAi={openAiChat}
+            onOpenContacts={selectContacts}
             onSelectFriend={selectFriend}
             onSelectGroup={selectGroup}
             onCreateGroup={createGroup}
@@ -1171,16 +1212,16 @@ function App() {
         {/* Chat area */}
         {showChat && (
           <div className="app-chat liquid-chat" style={{ position:'absolute', inset:isMobile ? 0 : 12, width:isMobile ? '100%' : 'auto', height:isMobile ? '100%' : 'auto', display:'flex', flexDirection:'column', background:C.bodyBg, color:C.text, minWidth:0, borderRadius:isMobile ? 0 : 28, overflow:'hidden', border:isMobile ? 'none' : '1px solid rgba(255,255,255,.62)', boxShadow:isMobile ? 'none' : 'inset 0 1px rgba(255,255,255,.9), inset 0 -1px rgba(8,9,11,.05), 0 30px 80px rgba(8,9,11,.16)', backdropFilter:'blur(18px) saturate(135%)', WebkitBackdropFilter:'blur(18px) saturate(135%)', zIndex:10 }}>
-            {(selFriend || showAiChat || activeGroup || activeChannel || activeServer) ? (
+            {(selFriend || showAiChat || activeGroup || activeChannel || activeServer || showContacts) ? (
               <>
                 {/* Chat header */}
                 <div className="chat-header" style={{ height:48, padding:`0 16px 0 ${isMobile ? 16 : (sidebarExpanded ? 312 : 96)}px`, borderBottom:'1px solid '+C.glassBorder, display:'flex', alignItems:'center', gap:12, background:C.glass, backdropFilter:'blur(18px)', WebkitBackdropFilter:'blur(18px)', flexShrink:0 }}>
                   {isMobile && <button onClick={() => setSidebarView('list')} style={{ background:'none', border:'none', padding:4, color:C.accent, display:'flex' }}><I.Back /></button>}
-                  <Avatar name={showAiChat ? 'AI' : activeGroup ? activeGroup.name : activeChannel ? activeChannel.name : activeServer ? activeServer.name : selFriend?.username} isAI={showAiChat} online={selFriend?.online} size={36} />
+                  <Avatar name={showContacts ? 'Contactos' : showAiChat ? 'AI' : activeGroup ? activeGroup.name : activeChannel ? activeChannel.name : activeServer ? activeServer.name : selFriend?.username} isAI={showAiChat} online={selFriend?.online} size={36} />
                   <div style={{ flex:1 }}>
                     <div style={{ fontWeight:600, fontSize:15, color:C.text }}>{activeName}</div>
                     <div style={{ fontSize:11, color: (activeGroup || activeChannel) ? C.textMuted : (showAiChat ? C.green : (selFriend?.online ? C.green : C.textMuted)) }}>
-                      {activeGroup ? `${activeGroup.participant_count} membros` : activeChannel ? activeServer?.name : activeServer ? 'Servidor' : (showAiChat ? 'Online' : (selFriend?.online ? 'Online' : 'Offline'))}
+                      {showContacts ? 'Contactos registados' : activeGroup ? `${activeGroup.participant_count} membros` : activeChannel ? activeServer?.name : activeServer ? 'Servidor' : (showAiChat ? 'Online' : (selFriend?.online ? 'Online' : 'Offline'))}
                     </div>
                   </div>
                   {!showAiChat && selFriend && (
@@ -1199,7 +1240,11 @@ function App() {
                   {activeServer && <ServerSettings server={activeServer} onCreateChannel={createChannel} />}
                 </div>
 
-                {isServerOverview ? (
+                {isContactsView ? (
+                  <ContactsPanel onRequestFriend={requestContactFriend} />
+                ) : activeRoom && activeChannel ? (
+                  <RoomCall inline room={activeRoom.room} callType={activeRoom.callType} title={activeRoom.title} currentUser={user} onEndCall={() => setActiveRoom(null)} />
+                ) : isServerOverview ? (
                   <div style={{ flex:1, display:'flex', flexDirection:'column', alignItems:'center', justifyContent:'center', padding:24, textAlign:'center' }}>
                     <div style={{ width:72, height:72, borderRadius:22, background:C.inputBg, display:'grid', placeItems:'center', fontSize:30, marginBottom:14 }}>#</div>
                     <strong style={{ fontSize:18 }}>{activeName}</strong>
@@ -1396,7 +1441,7 @@ function App() {
         )}
       </div>
 
-      {activeRoom && <RoomCall room={activeRoom.room} callType={activeRoom.callType} title={activeRoom.title} currentUser={user} onEndCall={() => setActiveRoom(null)} />}
+      {activeRoom && !activeChannel && <RoomCall room={activeRoom.room} callType={activeRoom.callType} title={activeRoom.title} currentUser={user} onEndCall={() => setActiveRoom(null)} />}
 
       {/* MediaCallRelay - rendered OUTSIDE the container so position:fixed works */}
       {activeCall && (
